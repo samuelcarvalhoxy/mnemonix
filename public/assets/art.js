@@ -22,7 +22,7 @@ const ICONS = {
 };
 export const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.brain}</svg>`;
 export const neon = (name, color = 'violet') => `<span class="neon ${color}">${icon(name)}</span>`;
-export const brand = () => `<a class="brand" href="#inicio"><span class="brand-mark">${icon('brain')}</span>Mnemônix</a>`;
+export const brand = () => `<a class="brand" href="#inicio"><span class="brand-mark">${icon('brain')}</span>MnemolumeApp</a>`;
 
 export function drawOrbit(canvas) {
   const ctx = canvas.getContext('2d');
