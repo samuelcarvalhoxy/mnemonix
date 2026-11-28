@@ -381,7 +381,7 @@ document.addEventListener('click', async event => {
     const library = {...guest.library};
     delete library.texts;
     const available = 12 - Object.values(memory.data.library.texts || {}).filter(v=>v.doc).length;
-    Object.entries(guest.library.texts || {}).filter(([id,v])=>v.doc && !memory.data.library.texts?.[id]).slice(0,Math.max(0,available)).forEach(([id,v])=>save({textChange:{id,updated:Date.now(),doc:{...v.doc,updated:Date.now()}}}));
+    Object.entries(guest.library.texts || {}).filter(([id,v])=>v.doc && !memory.data.library.texts?.[id]).slice(0,Math.max(0,available)).forEach(([id,v])=>{const updated=Date.now();save({textChange:{id,updated,doc:{...v.doc,updated}}});});
     if (library.study?.length) {
       const cards = new Map((memory.data.library.study || []).map(item => [item.id,item]));
       library.study.forEach(item => cards.set(item.id,item));
