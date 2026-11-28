@@ -1,3 +1,4 @@
+import {applyTextChange} from './place-engine.js';
 import { emptyProgress, MAJOR } from './training.js';
 
 const GUEST_KEY = 'mnemonix_local_v2';
@@ -51,6 +52,7 @@ export const putAccountCopy = (user, value) => writeStorage(accountCopyKey(user)
 export const saveGuest = data => writeStorage(GUEST_KEY, data);
 
 export function applyChange(data, change) {
+  if (change.textChange) applyTextChange(data,change.textChange);
   if (change.event && !data.events.some(event => event.id === change.event.id)) data.events.push(change.event);
   if (change.reviews) {
     for (const [id, review] of Object.entries(change.reviews)) {

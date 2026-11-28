@@ -20,3 +20,7 @@ Para testar somente os treinos locais, rode `python3 -m http.server 8000 --direc
 - Antes de lançar, confirme o recebimento real de um e-mail de cadastro e de recuperação. Verifique uma conta anterior e o progresso sincronizado em dois navegadores. As solicitações de direitos entram em `mnemonix_privacy_requests` para atendimento pelo responsável. Revise a identificação e o canal público do controlador antes da divulgação comercial.
 
 Veja [a auditoria e as decisões de implementação](AUDITORIA.md).
+
+## John Place
+
+Abra Treinos → John Place. O modo adaptativo utiliza blocos de até três trechos, pistas graduais, recuperação livre, transições, reparo direcionado e um teste integral. O clássico acumula os trechos do começo. A correção compara palavras normalizadas em NFC, sem pontuação ou distinção de maiúsculas, mas com acentos e ordem. Textos de até 1.500 palavras/12.000 caracteres, até 12 por perfil. O material fica no navegador para visitantes e é sincronizado com a conta para usuários autenticados; respostas completas não são armazenadas. Leitura em voz alta opcional usa somente vozes locais em português. Não há captura de microfone. Revisões espaçadas são liberadas no horário previsto; não há notificações externas. As etapas concluídas não estimam porcentagem de memória permanente.

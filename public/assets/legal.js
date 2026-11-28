@@ -13,7 +13,7 @@ export const LEGAL = {
   privacy: {
     title: 'Aviso de Privacidade',
     sections: [
-      ['Dados e finalidades', 'O Mnemônix usa seu nome e e-mail para manter a conta e verificar o acesso. Associações personalizadas, resultados e histórico são guardados para sincronizar os treinos e melhorar os exercícios. Podem ser tratados dados técnicos indispensáveis à segurança e à prevenção de abuso. Evite inserir informações sensíveis ou de outras pessoas nos seus cartões.'],
+      ['Dados e finalidades', 'O Mnemônix usa seu nome e e-mail para manter a conta e verificar o acesso. Associações personalizadas, textos fornecidos voluntariamente, resultados e histórico são guardados para sincronizar os treinos e melhorar os exercícios. Podem ser tratados dados técnicos indispensáveis à segurança e à prevenção de abuso. Evite inserir informações sensíveis ou de outras pessoas nos seus cartões.'],
       ['Ofertas na plataforma', 'Se você ativar a opção de receber ofertas, o Mnemônix poderá usar suas preferências e seu progresso para mostrar serviços próprios dentro da plataforma. A opção é facultativa e pode ser desativada em Conta.'],
       ['Infraestrutura', 'O Mnemônix não vende dados nem os compartilha para publicidade de terceiros. Prestadores de hospedagem, banco de dados e entrega de e-mail processam dados na medida necessária para operar o serviço. A divulgação também pode ocorrer quando exigida por lei.'],
       ['Guarda e direitos', 'Os dados são mantidos pelo tempo necessário para as finalidades informadas e obrigações aplicáveis. Em Conta → Privacidade, você pode exportar seu progresso e solicitar acesso, correção ou exclusão dos dados. A opção de ofertas pode ser revogada a qualquer momento.']

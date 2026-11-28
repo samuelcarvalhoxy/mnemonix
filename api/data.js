@@ -1,3 +1,4 @@
+import {cleanDoc} from '../public/assets/place-engine.js';
 import {database, ensureDatabase, hasDatabase} from './_db.js';
 import {bodyOf, clean, json, sameOrigin} from './_http.js';
 import {currentUser} from './_session.js';
@@ -11,6 +12,13 @@ const int = (value, low, high) => Number.isInteger(value) && value >= low && val
 export function cleanChange(body) {
   const change = {};
   const now = Date.now();
+  if (Object.hasOwn(body,'textChange')) {
+    const t=body.textChange;
+    if (!isMap(t) || !UUID.test(t.id) || !int(t.updated,1,now+300000)) return null;
+    const doc=t.doc===null?null:cleanDoc(t.doc,now);
+    if (t.doc!==null && (!doc || doc.updated!==t.updated)) return null;
+    change.textChange={id:t.id,updated:t.updated,doc};
+  }
   if (isMap(body.event)) {
     const {id, mode, correct, total, level, seconds, at} = body.event;
     if (!UUID.test(id) || !Object.hasOwn(MODES, mode) || !int(total, 1, 52)
