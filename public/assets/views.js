@@ -78,7 +78,7 @@ export function catalog(data, filter, separate = false) {
       <div class="mode-card-top">${neon(mode.icon, mode.color)}${tag(mode.category)}</div>
       <h3>${mode.name}</h3><p>${mode.description}</p>
       <div class="mode-card-bottom"><span>Nível ${levelFor(data.events,key)} · ${mode.label}</span>${icon('arrow')}</div>
-    </a>`).join('')}</div></section>`;
+    </a>`).join('')}${filter === 'Todas' || filter === 'Estudos' ? `<a class="mode-card violet" href="#treino/john-place"><div class="mode-card-top">${neon('book','violet')}${tag('Estudos')}</div><h3>John Place</h3><p>Cole qualquer texto e memorize palavra por palavra com treinamento guiado.</p><div class="mode-card-bottom"><span>Clássico e adaptativo</span>${icon('arrow')}</div></a>` : ''}</div></section>`;
 }
 
 export function detail(key, data, selected) {
