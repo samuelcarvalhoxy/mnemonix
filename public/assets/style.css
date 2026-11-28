@@ -184,3 +184,5 @@ dialog::backdrop{background:#080914c9}
 .install-copy{flex:1;min-width:0;overflow-wrap:anywhere}.install-copy strong{font-weight:800;font-size:.98rem}.install-copy p{font-size:.82rem;color:var(--muted);margin-top:2px}
 .install-actions{display:flex;align-items:center;gap:8px;flex:none}
 @media(max-width:620px){.install-inner{display:grid;grid-template-columns:42px minmax(0,1fr);gap:8px 10px}.install-icon{width:42px;height:42px}.install-copy strong{font-size:.91rem}.install-copy p{font-size:.78rem}.install-actions{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.install-actions .btn{min-width:0;padding-inline:8px}}
+
+.place-editor{max-width:920px}.place-editor textarea{min-height:220px;resize:vertical;line-height:1.7}.place-list-item .actions .btn{flex:1 1 110px}.place-editor .actions .btn{min-width:120px}@media(max-width:485px){.place-editor textarea{min-height:200px}.place-editor .actions .btn{flex:1 1 120px}}
