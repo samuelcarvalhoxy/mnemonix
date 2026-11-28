@@ -1,6 +1,6 @@
 {
-  "name": "Mnemônix — Treino de memória",
-  "short_name": "Mnemônix",
+  "name": "MnemolumeApp — Treino de memória",
+  "short_name": "MnemolumeApp",
   "description": "Treine sistemas de memorização, cartas, números e estudos.",
   "id": "/",
   "start_url": "/",
