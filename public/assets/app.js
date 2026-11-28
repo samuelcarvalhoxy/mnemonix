@@ -1,3 +1,4 @@
+import {placeView, mountPlace} from './place.js';
 import {drawOrbit} from './art.js';
 import {account, authScreen, catalog, dashboard, detail, genericDialog, legalDialog, library, progress, running, shell} from './views.js';
 import {TERMS_VERSION} from './legal.js';
@@ -46,7 +47,8 @@ function render(focus = false) {
   } else {
     let view;
     const {data, user, filter, run} = memory;
-    if (current === 'treino' && run && run.key === secondary) view = running(run);
+    if (current === 'treino' && secondary === 'john-place') view = placeView();
+    else if (current === 'treino' && run && run.key === secondary) view = running(run);
     else if (current === 'treino' && Object.hasOwn(MODES,secondary)) view = detail(secondary, data, memory.options[secondary] || {});
     else if (current === 'treinos') view = catalog(data, filter, true);
     else if (current === 'progresso') view = progress(data);
@@ -54,9 +56,10 @@ function render(focus = false) {
     else if (current === 'conta') {
       const guest = loadGuest();
       view = account(data,user,memory.sync,guest.events.length > 0 || Object.keys(guest.library.major || {}).length > 0 ||
-        Object.keys(guest.library.dominic || {}).length > 0 || guest.library.study?.length > 0 || guest.library.places?.length > 0);
+        Object.keys(guest.library.dominic || {}).length > 0 || guest.library.study?.length > 0 || guest.library.places?.length > 0 || Object.values(guest.library.texts||{}).some(v=>v.doc));
     } else view = dashboard(data,user,filter);
     root.innerHTML = shell(view, current === 'treino' ? 'treinos' : current, user, memory.sync);
+    mountPlace(find('#place-root'),{identity:user?.id||'guest',getData:()=>memory.data,save});
     const canvas = find('#orbit');
     if (canvas) {
       orbitWatch = new ResizeObserver(() => drawOrbit(canvas));
@@ -376,6 +379,9 @@ document.addEventListener('click', async event => {
     const guest = loadGuest();
     const existing = new Set(memory.data.events.map(item => item.id));
     const library = {...guest.library};
+    delete library.texts;
+    const available = 12 - Object.values(memory.data.library.texts || {}).filter(v=>v.doc).length;
+    Object.entries(guest.library.texts || {}).filter(([id,v])=>v.doc && !memory.data.library.texts?.[id]).slice(0,Math.max(0,available)).forEach(([id,v])=>save({textChange:{id,updated:Date.now(),doc:{...v.doc,updated:Date.now()}}}));
     if (library.study?.length) {
       const cards = new Map((memory.data.library.study || []).map(item => [item.id,item]));
       library.study.forEach(item => cards.set(item.id,item));
