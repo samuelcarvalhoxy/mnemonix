@@ -26,6 +26,26 @@ export function newDoc(title,source,mode,now=Date.now()){
   const plan=makePlan(source,mode);return {title:String(title).trim().slice(0,80)||'Meu texto',source:String(source),mode:mode==='classic'?'classic':'adaptive',cursor:0,phase:0,repair:null,attempts:0,last:null,reviewLevel:0,due:null,created:now,updated:now,unitCount:plan.units.length};
 }
 
+// A revised text keeps its identity. Credit only completed steps whose targets
+// are still identical under the same comparison rules used by the trainer.
+export function editDoc(doc,title,source,now=Date.now()){
+  const next=newDoc(title,source,doc.mode,now);
+  const oldPlan=makePlan(doc.source,doc.mode),plan=makePlan(next.source,next.mode);
+  const sameWords=(a,b)=>words(a).join(' ')===words(b).join(' ');
+  const stepText=(source,p,s)=>s.kind==='final'?source:p.units.slice(s.from,s.to).join(' ');
+  const sameStep=(a,b)=>Boolean(a&&b&&a.kind===b.kind&&a.from===b.from&&a.to===b.to&&
+    sameWords(stepText(doc.source,oldPlan,a),stepText(next.source,plan,b)));
+  const equivalent=oldPlan.units.length===plan.units.length&&oldPlan.steps.length===plan.steps.length&&
+    oldPlan.units.every((unit,i)=>sameWords(unit,plan.units[i]))&&
+    sameWords(doc.source,next.source)&&oldPlan.steps.every((step,i)=>sameStep(step,plan.steps[i]));
+  const updated=Math.max(now,doc.updated+1);
+  if(equivalent)return {...doc,title:next.title,source:next.source,updated,unitCount:plan.units.length};
+  let cursor=0;
+  // Do not credit a final test of a different text, even if earlier steps match.
+  while(cursor<doc.cursor&&plan.steps[cursor]?.kind!=='final'&&sameStep(oldPlan.steps[cursor],plan.steps[cursor]))cursor++;
+  return {...next,created:doc.created,updated,cursor,phase:plan.steps[cursor]?.kind==='final'?3:0};
+}
+
 export function advanceRead(doc,now=Date.now()){return {...doc,phase:doc.repair!==null||doc.mode==='classic'?3:1,updated:now}}
 
 export function submitRecall(doc,answer,now=Date.now()){
