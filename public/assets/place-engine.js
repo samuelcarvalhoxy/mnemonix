@@ -2,7 +2,8 @@ export function words(text){return String(text).normalize('NFC').toLocaleLowerCa
 
 export function makePlan(source,mode='adaptive'){
   const raw=String(source);const w=words(raw);if(!w.length||w.length>1500||raw.length>12000)throw Error('Use um texto de 1 a 1.500 palavras, com até 12.000 caracteres.');
-  const sentences=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter('pt-BR',{granularity:'sentence'}).segment(raw)].map(s=>s.segment):raw.split(/(?<=[.!?])\s+/);
+  const normalized=raw.normalize('NFC');
+  const sentences=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter('pt-BR',{granularity:'sentence'}).segment(normalized)].map(s=>s.segment):normalized.split(/(?<=[.!?])\s+/);
   const units=[];for(const sentence of sentences){const spans=[...sentence.matchAll(/[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu)];if(!spans.length){if(units.length)units[units.length-1]+=' '+sentence.trim();continue;}let start=0;for(let i=28;i<spans.length;i+=28){const end=spans[i].index;units.push(sentence.slice(start,end).trim());start=end;}units.push(sentence.slice(start).trim());}
   if(words(units.join(' ')).join(' ')!==w.join(' '))throw Error('Não foi possível dividir o texto sem alterar as palavras.');
   const steps=[];const width=mode==='classic'?units.length:3;
@@ -59,6 +60,6 @@ export function applyTextChange(data,change){
   if(change.doc&&!previous?.doc&&active>=12)return data;
   data.library.texts={...current,[change.id]:{updated:change.updated,doc:change.doc}};
   const deleted=Object.entries(data.library.texts).filter(([,v])=>!v.doc).sort((a,b)=>b[1].updated-a[1].updated);
-  for(const [id] of deleted.slice(0,50).length?deleted.slice(50):[])delete data.library.texts[id];
+  for(const [id] of deleted.slice(50))delete data.library.texts[id];
   return data;
 }
