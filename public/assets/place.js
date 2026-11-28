@@ -1,4 +1,4 @@
-import {makePlan,targetFor,newDoc,editDoc,advanceRead,submitRecall,beginReview,maskText} from './place-engine.js';
+import {makePlan,targetFor,newDoc,editDoc,advanceRead,submitRecall,beginReview,maskText,recallDifferences} from './place-engine.js';
 import {esc} from './views.js';
 import {voiceMarkup,mountVoice} from './place-voice.js';
 const date = value => new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(value);
@@ -76,7 +76,11 @@ export function mountPlace(root,context){
       }else{
         const doc=item();if(!doc||doc.phase===0)return;
         const {next,result}=submitRecall(doc,values.answer);save(next);
-        const message=result.exact?(doc.phase===3?'Recuperação correta. Avance para a próxima etapa.':'Resposta correta. Agora com menos apoio.'):'Precisão: '+result.accuracy+'%. Primeira diferença: '+(result.expected?'esperado “'+result.expected+'”':'havia palavras a mais')+(result.actual?' · você escreveu “'+result.actual+'”.':'.')+' Reforce o trecho antes de tentar novamente.';
+        let message=result.exact?(doc.phase===3?'Recuperação correta. Avance para a próxima etapa.':'Resposta correta. Agora com menos apoio.'):'Precisão: '+result.accuracy+'%. Primeira diferença: '+(result.expected?'esperado “'+result.expected+'”':'havia palavras a mais')+(result.actual?' · você escreveu “'+result.actual+'”.':'.')+' Reforce o trecho antes de tentar novamente.';
+        if(!result.exact){
+          const diff=recallDifferences(targetFor(doc,makePlan(doc.source,doc.mode)).text,values.answer);
+          message+=' Diferenças na resposta: '+diff.omitted+' omissão(ões), '+diff.added+' acréscimo(s), '+diff.replaced+' substituição(ões).';
+        }
         show(message,!result.exact,true);
       }
     }catch(e){const status=root.querySelector('#place-feedback');if(status){status.textContent=e.message;status.classList.add('error');}}
