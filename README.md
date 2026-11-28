@@ -1,4 +1,4 @@
-# Mnemônix
+# MnemolumeApp
 
 Plataforma de exercícios de mnemônica para estudos, números, baralho e prática pessoal. Inclui Sistema Maior, Sistema Dominic, Palácio da Memória, sequências de números, baralho e recuperação ativa. Cada modalidade tem cinco níveis.
 
@@ -24,3 +24,7 @@ Veja [a auditoria e as decisões de implementação](AUDITORIA.md).
 ## John Place
 
 Abra Treinos → John Place. O modo adaptativo utiliza blocos de até três trechos, pistas graduais, recuperação livre, transições, reparo direcionado e um teste integral. O clássico acumula os trechos do começo. A correção compara palavras normalizadas em NFC, sem pontuação ou distinção de maiúsculas, mas com acentos e ordem. Textos de até 1.500 palavras/12.000 caracteres, até 12 por perfil. O material fica no navegador para visitantes e é sincronizado com a conta para usuários autenticados; respostas completas não são armazenadas. Leitura em voz alta opcional usa somente vozes locais em português. Não há captura de microfone. Revisões espaçadas são liberadas no horário previsto; não há notificações externas. As etapas concluídas não estimam porcentagem de memória permanente.
+
+## Identidade e compatibilidade
+
+Marca pública: MnemolumeApp. Projeto Vercel e pacote npm: `mnemolumeapp`. URL canônica: `https://mnemolumeapp.vercel.app`. As chaves de ambiente `MNEMONIX_*`, o esquema SQL, as chaves de armazenamento local e o nome do cookie permanecem inalterados para manter compatibilidade com contas e dados. O armazenamento local e cookies são específicos de cada domínio: usuários que treinam como visitantes devem manter acesso ao endereço antigo para consultar seu progresso local.
