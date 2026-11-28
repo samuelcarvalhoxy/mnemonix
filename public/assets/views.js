@@ -235,14 +235,14 @@ export function library(data, tab, chosen) {
 
 const legalAcceptance = () => `<div class="stack"><label class="check"><input type="checkbox" name="terms" required><span>Li e aceito os Termos de Uso e estou ciente do Aviso de Privacidade.</span></label>
   <div class="auth-footer">${button('Ler termos','terms','btn link')}${button('Ler privacidade','privacy','btn link')}</div></div>`;
-const offersOption = checked => `<label class="check"><input type="checkbox" name="offers"${checked ? ' checked' : ''}><span>Quero ver ofertas de serviços do Mnemônix dentro da plataforma. Posso mudar essa preferência na minha conta.</span></label>`;
+const offersOption = checked => `<label class="check"><input type="checkbox" name="offers"${checked ? ' checked' : ''}><span>Quero ver ofertas de serviços do MnemolumeApp dentro da plataforma. Posso mudar essa preferência na minha conta.</span></label>`;
 const password = (name, label, autocomplete = 'new-password') => field(name,label,'password',`autocomplete="${autocomplete}" ${autocomplete === 'new-password' ? 'minlength="8" maxlength="72"' : 'maxlength="256"'} required`);
 
 export function authScreen(view, info) {
   const variants = {
     login: ['Entrar', 'Acesse seu progresso de qualquer dispositivo.', 'user'],
     signup: ['Criar sua conta', 'Salve seus treinos e acompanhe sua evolução.', 'plus'],
-    confirm: ['Confirme seu e-mail', 'Abra o link do Mnemônix enviado para sua caixa de entrada. Confira também a pasta de spam.', 'mail'],
+    confirm: ['Confirme seu e-mail', 'Abra o link do MnemolumeApp enviado para sua caixa de entrada. Confira também a pasta de spam.', 'mail'],
     verify: ['Validar e-mail', 'Confirme que este endereço pertence a você.', 'mail'],
     forgot: ['Recuperar senha', 'Informe o e-mail vinculado à sua conta.', 'lock'],
     reset: ['Criar nova senha', 'Escolha uma senha com pelo menos 8 caracteres.', 'lock'],
