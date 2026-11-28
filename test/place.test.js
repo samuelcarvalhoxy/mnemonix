@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {words,makePlan,targetFor,compare,newDoc,advanceRead,submitRecall,beginReview,maskText,cleanDoc,applyTextChange} from '../public/assets/place-engine.js';
+import {words,makePlan,targetFor,compare,newDoc,editDoc,advanceRead,submitRecall,beginReview,maskText,cleanDoc,applyTextChange} from '../public/assets/place-engine.js';
 import {applyChange} from '../public/assets/progress.js';
 const now=1780000000000;
 const source='Olá, mundo! Uma segunda frase. Terceira frase. A quarta frase. Última frase.';
@@ -14,3 +14,34 @@ test('final recall starts hidden and only exact response completes',()=>{let d=n
 test('spaced review begins unaided and extends interval after correct response',()=>{const d=complete(newDoc('Teste',source,'adaptive',now));const rev=beginReview(d,d.due);assert.equal(rev.phase,3);const next=submitRecall(rev,source,d.due).next;assert.equal(next.reviewLevel,2);assert.equal(next.due,d.due+86400000);assert.ok(cleanDoc(next,d.due));});
 test('invalid data and excessively large texts are rejected',()=>{assert.throws(()=>makePlan(''));assert.throws(()=>makePlan('x '.repeat(1501)));const d=newDoc('Teste',source,'adaptive',now);assert.equal(cleanDoc({...d,cursor:999999},now),null);assert.equal(cleanDoc({...d,phase:9},now),null);assert.deepEqual(cleanDoc(d,now),d);});
 test('sync is additive, preserves other modes and ignores stale deletes',()=>{const d=newDoc('Teste',source,'adaptive',now),data={events:[],library:{study:[{id:'existing'}]},reviews:{},preferences:{}};applyChange(data,{textChange:{id:'a',updated:now,doc:d}});assert.equal(data.library.study[0].id,'existing');applyTextChange(data,{id:'a',updated:now-1,doc:null});assert.ok(data.library.texts.a.doc);applyTextChange(data,{id:'a',updated:now+1,doc:null});assert.equal(data.library.texts.a.doc,null);});
+
+test('renaming and equivalent formatting preserve progress and review schedule',()=>{
+  const d=complete(newDoc('Original',source,'adaptive',now));
+  const revised=editDoc(d,'Novo título',source.toUpperCase(),now+500);
+  assert.equal(revised.title,'Novo título');assert.equal(revised.created,d.created);
+  for(const key of ['cursor','phase','attempts','last','reviewLevel','due','repair'])assert.equal(revised[key],d[key]);
+  assert.ok(cleanDoc(revised,now+500));
+});
+test('word changes preserve only unchanged completed prefix and invalidate final review',()=>{
+  const d=complete(newDoc('Original',source,'adaptive',now));
+  const revised=editDoc(d,'Original',source.replace('Última frase','Nova frase'),now+500);
+  assert.ok(revised.cursor>0);assert.ok(revised.cursor<d.cursor);
+  assert.equal(revised.phase,0);assert.equal(revised.reviewLevel,0);assert.equal(revised.due,null);
+  assert.equal(revised.repair,null);assert.equal(revised.created,d.created);
+  assert.ok(cleanDoc(revised,now+500));assert.equal(complete(revised).cursor,makePlan(revised.source).steps.length);
+});
+test('changing the first phrase resets only this text and preserves its existing id on sync',()=>{
+  const d=complete(newDoc('Original',source,'classic',now));
+  const revised=editDoc(d,'Revisado',source.replace('Olá','Adeus'),now+500);
+  assert.equal(revised.cursor,0);assert.equal(revised.mode,'classic');
+  const data={library:{texts:{a:{updated:d.updated,doc:d},b:{updated:d.updated,doc:d}}}};
+  applyTextChange(data,{id:'a',updated:revised.updated,doc:revised});
+  assert.equal(data.library.texts.a.doc.source,revised.source);assert.equal(data.library.texts.b.doc.source,source);
+  assert.equal(Object.keys(data.library.texts).length,2);
+});
+test('invalid edits do not mutate the original',()=>{
+  const d=newDoc('Original',source,'classic',now);
+  assert.throws(()=>editDoc(d,'Novo','',now+1));
+  assert.throws(()=>editDoc(d,'Novo','a '.repeat(1501),now+1));
+  assert.equal(d.source,source);assert.equal(d.title,'Original');
+});
