@@ -34,7 +34,7 @@ export function submitRecall(doc,answer,now=Date.now()){
   if(!result.exact){if(doc.phase===3&&(target.kind==='link'||target.kind==='final')){let offset=result.first;let idx=target.from;for(;idx<target.to-1;idx++){const n=words(plan.units[idx]).length;if(offset<n)break;offset-=n;}next.repair=idx;if(target.kind==='final'&&doc.reviewLevel>0)next.reviewLevel= Math.max(0,doc.reviewLevel-1);}next.phase=0;}
   else if(doc.phase<3){next.phase=doc.phase+1;}
   else if(doc.repair!==null){next.repair=null;next.phase=3;}
-  else {next.cursor++;next.phase=0;if(next.cursor===plan.steps.length){const intervals=[600000,86400000,3*86400000,7*86400000,15*86400000,30*86400000,60*86400000,90*86400000];next.reviewLevel=Math.min(intervals.length,doc.due!==null?doc.reviewLevel+1:1);next.due=now+intervals[next.reviewLevel-1];}}
+  else {next.cursor++;next.phase=plan.steps[next.cursor]?.kind==='final'?3:0;if(next.cursor===plan.steps.length){const intervals=[600000,86400000,3*86400000,7*86400000,15*86400000,30*86400000,60*86400000,90*86400000];next.reviewLevel=Math.min(intervals.length,doc.due!==null?doc.reviewLevel+1:1);next.due=now+intervals[next.reviewLevel-1];}}
   return {next,result};
 }
 
