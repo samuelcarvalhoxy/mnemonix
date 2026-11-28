@@ -1,5 +1,6 @@
 import {makePlan,targetFor,newDoc,editDoc,advanceRead,submitRecall,beginReview,maskText} from './place-engine.js';
 import {esc} from './views.js';
+import {voiceMarkup,mountVoice} from './place-voice.js';
 const date = value => new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(value);
 const btn = (label,action,primary=false,extra='') => '<button class="btn '+(primary?'primary':'ghost')+'" type="button" data-place-action="'+action+'" '+extra+'>'+esc(label)+'</button>';
 const progress = (value,max,label) => '<progress class="place-progress" value="'+value+'" max="'+max+'" aria-label="'+esc(label)+'"></progress>';
@@ -10,6 +11,8 @@ let feedback='';
 let error=false;
 let identity=null;
 let editing=null;
+let disposeVoice=()=>{};
+export function unmountPlaceVoice(){disposeVoice();disposeVoice=()=>{};}
 export function placeView(){return '<div id="place-root"></div>';}
 export function mountPlace(root,context){
   if(!root)return;
@@ -19,6 +22,7 @@ export function mountPlace(root,context){
   const save=(doc,id=activeId)=>context.save({textChange:{id,updated:doc?.updated??Date.now(),doc}});
   const header='<div class="intro"><p class="eyebrow">MEMORIZAÇÃO TEXTUAL</p><h1>John Place</h1><p>Aprenda palavra por palavra, no seu ritmo. O treinador decide a próxima etapa.</p></div>';
   function show(message='',bad=false,focus=false){
+    unmountPlaceVoice();
     feedback=message;error=bad;
     const doc=item();
     if(!doc&&!editing)activeId=null;
@@ -38,14 +42,15 @@ export function mountPlace(root,context){
         body='<div class="surface stack"><span class="tag">Teste integral aprovado</span><h2>'+ (doc.reviewLevel>=3?'Retenção reforçada':'Texto reproduzido corretamente')+'</h2><p>Você reproduziu todas as palavras na ordem, sem pistas do treinador. Isso comprova o desempenho nesta tentativa, não memória permanente.</p><p class="muted">Revisões aprovadas: '+Math.max(0,doc.reviewLevel-1)+' · próxima revisão: '+date(doc.due)+'</p>'+(due?btn('Iniciar revisão sem pistas','review',true):'<p class="small muted">A revisão espaçada estará disponível no horário indicado. Volte à biblioteca para outros treinos.</p>')+status+'</div>';
       }else{
         const phase=doc.phase;const title=target.kind==='repair'?'Reforço direcionado':target.kind==='final'?'Teste do texto completo':target.kind==='link'?'Conecte os blocos':'Memorização cumulativa';
-        const instruction=phase===0?'Leia o trecho em voz alta. Quando estiver pronto, retire o apoio.':phase===1?'Preencha mentalmente as lacunas e digite o trecho inteiro.':phase===2?'Use somente as iniciais para recuperar o texto.':'Digite todo o trecho de memória, sem consultar o original.';
+        const instruction=phase===0?'Leia o trecho em voz alta. Quando estiver pronto, retire o apoio.':phase===1?'Preencha mentalmente as lacunas e reproduza o trecho inteiro, digitando ou falando.':phase===2?'Use somente as iniciais para recuperar o texto.':'Reproduza todo o trecho de memória, digitando ou falando, sem consultar o original.';
         const range=target.kind==='final'?'Texto integral':'Trechos '+(target.from+1)+' a '+target.to;
         const showText=phase===0?target.text:phase<3?maskText(target.text,phase):'';
         body='<section class="surface stack"><div class="place-line"><span class="tag">'+esc(range)+'</span><span class="tag">'+esc(['Leitura','Lacunas','Iniciais','Sem pistas'][phase])+'</span></div><h2 tabindex="-1" id="place-stage">'+esc(title)+'</h2><p class="muted">'+esc(instruction)+'</p>'+(showText?'<div class="place-passage">'+esc(showText)+'</div>':'<div class="place-nohint"><strong>Texto oculto</strong><p class="small muted">Recupere a sequência completa de palavras.</p></div>')+
-          (phase===0?'<div class="actions">'+btn('Estou pronto','read',true)+(typeof speechSynthesis!=='undefined'?btn('Ouvir trecho','speak'):'')+'</div>':'<form data-place-form="recall" class="fields"><label class="field"><span>Sua resposta</span><textarea name="answer" rows="'+(target.kind==='final'?10:5)+'" maxlength="24000" required spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Digite o que lembra..."></textarea></label><div class="actions"><button type="submit" class="btn primary">Conferir resposta</button>'+btn('Preciso estudar novamente','study')+'</div></form>')+status+'<p class="muted small">A correção considera a ordem e a grafia das palavras (incluindo acentos); ignora maiúsculas e pontuação.</p></section>';
+          (phase===0?'<div class="actions">'+btn('Estou pronto','read',true)+(typeof speechSynthesis!=='undefined'?btn('Ouvir trecho','speak'):'')+'</div>':'<form data-place-form="recall" class="fields">'+voiceMarkup()+'<label class="field"><span>Sua resposta</span><textarea name="answer" rows="'+(target.kind==='final'?10:5)+'" maxlength="24000" required spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Digite ou fale o que lembra..."></textarea></label><div class="actions"><button type="submit" class="btn primary">Conferir resposta</button>'+btn('Preciso estudar novamente','study')+'</div></form>')+status+'<p class="muted small">A correção considera a ordem e a grafia das palavras (incluindo acentos); ignora maiúsculas e pontuação.</p></section>';
       }
       root.innerHTML='<div class="back actions">'+btn('Meus textos','back')+btn('Editar texto','edit')+'</div><div class="intro"><p class="eyebrow">JOHN PLACE · '+esc(modeName(doc))+'</p><h1>'+esc(doc.title)+'</h1><p>Uma etapa de cada vez. Seu progresso é salvo a cada ação concluída.</p></div>'+overview+'<div class="place-layout"><div class="stack">'+body+'</div><aside class="surface stack"><h2>Seu percurso</h2>'+bar+'<p class="muted small">A porcentagem indica etapas concluídas, não uma estimativa da memória. O domínio exige o teste integral sem pistas.</p><details><summary>Como funciona</summary><p class="small muted">'+(doc.mode==='classic'?'Leia, esconda e reproduza. Cada nova etapa acrescenta um trecho ao anterior.':'Treine em blocos de até três trechos, reduza as pistas e conecte as transições. Os erros recebem reforço direcionado.')+'</p></details>'+btn('Editar texto','edit')+btn('Excluir texto','delete')+'</aside></div>';
     }
+    disposeVoice=mountVoice(root.querySelector('[data-place-form="recall"]'));
     if(focus){(root.querySelector('#place-stage')||root.querySelector('h1'))?.focus({preventScroll:true});}
   }
   root.addEventListener('input',event=>{
