@@ -14,7 +14,18 @@
 </head>
 <body>
   <a class="skip-link" href="#content">Pular para o conteúdo</a>
+  <aside id="install-invite" class="install-invite" aria-labelledby="install-title" hidden>
+    <div class="install-inner">
+      <img src="/icon-192.png" alt="" width="48" height="48" class="install-icon">
+      <div class="install-copy"><strong id="install-title">Leve o MnemolumeApp com você</strong><p>Instale gratuitamente e acesse seus treinos direto da tela inicial.</p></div>
+      <div class="install-actions"><button id="install-now" class="btn primary" type="button">Como instalar</button><button id="install-later" class="btn ghost" type="button">Agora não</button></div>
+    </div>
+  </aside>
   <div id="app"></div>
+  <dialog id="install-guide" aria-labelledby="install-guide-title">
+    <div class="stack"><h2 id="install-guide-title">Instalar o MnemolumeApp</h2><p id="install-guide-text" class="muted"></p><p class="small muted">A instalação é opcional. Você pode continuar usando o site normalmente.</p><div class="actions"><button id="install-guide-close" type="button" class="btn primary" autofocus>Entendi</button></div></div>
+  </dialog>
+  <div id="install-status" class="sr-only" role="status"></div>
   <div id="announcement" class="sr-only" aria-live="polite"></div>
   <noscript>Ative o JavaScript para iniciar seus treinos no MnemolumeApp.</noscript>
 </body>
