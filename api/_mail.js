@@ -7,7 +7,7 @@ const settings = () => ({
   user: process.env.MNEMONIX_SMTP_USER,
   pass: process.env.MNEMONIX_SMTP_PASSWORD,
   resend: process.env.RESEND_API_KEY,
-  url: process.env.MNEMONIX_APP_URL || 'https://mnemonix.vercel.app'
+  url: process.env.MNEMONIX_APP_URL || 'https://mnemolumeapp.vercel.app'
 });
 export function mailConfigured() {
   const {from, host, user, pass, resend, url, port} = settings();
@@ -19,7 +19,7 @@ export async function sendAccountMail(to, kind, token) {
   const cfg = settings();
   const url = new URL('/', cfg.url);
   url.hash = `auth/${kind}/${token}`;
-  const subject = kind === 'verify' ? 'Confirme seu e-mail no Mnemônix' : 'Redefina sua senha do Mnemônix';
+  const subject = kind === 'verify' ? 'Confirme seu e-mail no MnemolumeApp' : 'Redefina sua senha do MnemolumeApp';
   const text = `${subject}\n\nAbra este link: ${url.href}\n\nO link vale por ${kind === 'verify' ? '60' : '30'} minutos. Ignore esta mensagem se não fez a solicitação.`;
   if (cfg.resend) {
     const result = await fetch('https://api.resend.com/emails', {
