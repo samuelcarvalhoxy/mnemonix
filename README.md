@@ -15,8 +15,8 @@ Para testar somente os treinos locais, rode `python3 -m http.server 8000 --direc
 ## Hospedagem e e-mails
 
 - `DATABASE_URL` é a conexão Neon usada em produção. O aplicativo migra o esquema existente com DDL aditivo e importa o perfil antigo na primeira carga. A versão anterior continua com suas tabelas de origem e pode ser restaurada pela Vercel.
-- Em prévias, contas e escrita só são habilitadas com `MNEMONIX_PREVIEW_DATABASE_URL`, apontando para um banco isolado. O modo visitante funciona sem banco.
-- Configure `MNEMONIX_EMAIL_FROM` e `RESEND_API_KEY` com um remetente autorizado, ou use `MNEMONIX_SMTP_HOST`, `MNEMONIX_SMTP_PORT`, `MNEMONIX_SMTP_USER` e `MNEMONIX_SMTP_PASSWORD` com TLS. Para outro endereço do app, configure `MNEMONIX_APP_URL` com a origem HTTPS correspondente. As chaves ficam somente no servidor. Se o e-mail estiver desativado, o cadastro novo permanece fechado.
+- Em prévias, contas e escrita só são habilitadas com `MNEMOLUME_PREVIEW_DATABASE_URL`, apontando para um banco isolado. O modo visitante funciona sem banco.
+- Configure `MNEMOLUME_EMAIL_FROM` e `RESEND_API_KEY` com um remetente autorizado, ou use `MNEMOLUME_SMTP_HOST`, `MNEMOLUME_SMTP_PORT`, `MNEMOLUME_SMTP_USER` e `MNEMOLUME_SMTP_PASSWORD` com TLS. Para outro endereço do app, configure `MNEMOLUME_APP_URL` com a origem HTTPS correspondente. As chaves ficam somente no servidor. Se o e-mail estiver desativado, o cadastro novo permanece fechado.
 - Antes de lançar, confirme o recebimento real de um e-mail de cadastro e de recuperação. Verifique uma conta anterior e o progresso sincronizado em dois navegadores. As solicitações de direitos entram em `mnemonix_privacy_requests` para atendimento pelo responsável. Revise a identificação e o canal público do controlador antes da divulgação comercial.
 
 Veja [a auditoria e as decisões de implementação](AUDITORIA.md).
@@ -27,4 +27,4 @@ Abra Treinos → John Place. O modo adaptativo utiliza blocos de até três trec
 
 ## Identidade e compatibilidade
 
-Marca pública: MnemolumeApp. Projeto Vercel e pacote npm: `mnemolumeapp`. URL canônica: `https://mnemolumeapp.vercel.app`. As chaves de ambiente `MNEMONIX_*`, o esquema SQL, as chaves de armazenamento local e o nome do cookie permanecem inalterados para manter compatibilidade com contas e dados. O armazenamento local e cookies são específicos de cada domínio: usuários que treinam como visitantes devem manter acesso ao endereço antigo para consultar seu progresso local.
+Marca pública: MnemolumeApp. Projeto Vercel e pacote npm: `mnemolumeapp`. URL canônica: `https://mnemolumeapp.vercel.app`. As variáveis `MNEMOLUME_*` têm prioridade, com fallback para `MNEMONIX_*`. O esquema SQL, as chaves de armazenamento local e o nome do cookie permanecem inalterados para manter compatibilidade com contas e dados. O armazenamento local e cookies são específicos de cada domínio: usuários que treinam como visitantes devem manter acesso ao endereço antigo para consultar seu progresso local.
