@@ -1,5 +1,5 @@
-const CACHE = 'mnemonix-shell-v4';
-const shell = ['/', '/assets/style.css', '/assets/app.js', '/assets/art.js', '/assets/views.js', '/assets/legal.js',
+const CACHE = 'mnemonix-shell-v5';
+const shell = ['/', '/assets/style.css', '/assets/app.js', '/assets/install.js', '/assets/art.js', '/assets/views.js', '/assets/legal.js',
   '/assets/place.js', '/assets/place-engine.js', '/assets/progress.js', '/assets/training.js', '/assets/seed.js', '/assets/manrope.woff2', '/assets/space.woff2',
   '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png'];
 self.addEventListener('install', event => {

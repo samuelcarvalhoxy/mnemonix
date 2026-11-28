@@ -1,3 +1,4 @@
+import {mountInstall} from './install.js';
 import {placeView, mountPlace} from './place.js';
 import {drawOrbit} from './art.js';
 import {account, authScreen, catalog, dashboard, detail, genericDialog, legalDialog, library, progress, running, shell} from './views.js';
@@ -14,7 +15,7 @@ const memory = {
 };
 let syncing = false;
 let orbitWatch;
-let installPrompt;
+const installation = mountInstall();
 let lastPath = '';
 
 const parts = () => (location.hash.slice(1) || 'inicio').split('/');
@@ -66,6 +67,7 @@ function render(focus = false) {
       orbitWatch.observe(canvas);
     }
   }
+  installation.refresh();
   if (focus) {
     window.scrollTo(0,0);
     find('#content')?.focus({preventScroll:true});
@@ -391,16 +393,8 @@ document.addEventListener('click', async event => {
     guest.events.filter(item => !existing.has(item.id)).forEach(item => save({event:item}));
     setMessage('feedback','Progresso local adicionado à fila de sincronização.');
   }
-  if (action === 'install') {
-    if (installPrompt) {
-      const prompt = installPrompt;
-      installPrompt = null;
-      await prompt.prompt();
-    } else modal(genericDialog('Instalar o MnemolumeApp','Abra o menu do navegador e escolha Instalar aplicativo ou Adicionar à tela inicial. No Safari, a opção fica em Compartilhar.'));
-  }
+  if (action === 'install') await installation.requestInstall();
 });
-
-window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt = event; });
 window.addEventListener('online', () => { if (memory.user) void flush(); });
 window.addEventListener('hashchange', () => {
   const [page, sub] = parts();
