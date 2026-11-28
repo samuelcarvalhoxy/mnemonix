@@ -45,7 +45,7 @@ export function shell(view, current, user, sync) {
           </div>
         </header>
         <main id="content" tabindex="-1">${view}
-          <footer class="footer">${button('Termos de Uso','terms','btn link')}${button('Privacidade','privacy','btn link')}</footer>
+          <footer class="footer">${button('Termos de Uso','terms','btn link')}${button('Privacidade','privacy','btn link')}${button('Instalar aplicativo','install','btn link')}</footer>
         </main>
       </div>
       <nav class="mobile-nav" aria-label="Navegação principal">${nav(current, true)}</nav>
