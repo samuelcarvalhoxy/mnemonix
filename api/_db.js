@@ -3,7 +3,7 @@ import {neon} from '@neondatabase/serverless';
 let client;
 let initialization;
 const connection = () => process.env.VERCEL_ENV === 'preview'
-  ? process.env.MNEMONIX_PREVIEW_DATABASE_URL
+  ? (process.env.MNEMOLUME_PREVIEW_DATABASE_URL || process.env.MNEMONIX_PREVIEW_DATABASE_URL)
   : process.env.DATABASE_URL;
 export const hasDatabase = () => Boolean(connection());
 export function database() {
