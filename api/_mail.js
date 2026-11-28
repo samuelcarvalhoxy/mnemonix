@@ -1,13 +1,14 @@
 import nodemailer from 'nodemailer';
 
+const env = key => process.env[`MNEMOLUME_${key}`] || process.env[`MNEMONIX_${key}`];
 const settings = () => ({
-  from: process.env.MNEMONIX_EMAIL_FROM,
-  host: process.env.MNEMONIX_SMTP_HOST,
-  port: Number(process.env.MNEMONIX_SMTP_PORT || 465),
-  user: process.env.MNEMONIX_SMTP_USER,
-  pass: process.env.MNEMONIX_SMTP_PASSWORD,
+  from: env('EMAIL_FROM'),
+  host: env('SMTP_HOST'),
+  port: Number(env('SMTP_PORT') || 465),
+  user: env('SMTP_USER'),
+  pass: env('SMTP_PASSWORD'),
   resend: process.env.RESEND_API_KEY,
-  url: process.env.MNEMONIX_APP_URL || 'https://mnemolumeapp.vercel.app'
+  url: env('APP_URL') || 'https://mnemolumeapp.vercel.app'
 });
 export function mailConfigured() {
   const {from, host, user, pass, resend, url, port} = settings();
