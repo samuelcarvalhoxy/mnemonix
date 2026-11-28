@@ -52,7 +52,8 @@ export function createSpeechSession(Recognition,onChange,{schedule=setTimeout,ca
     const token=generation;timer=schedule(()=>{if(generation!==token)return;abort();state='paused';if(!failed)message='Reconhecimento encerrado. Revise o texto antes de avaliar.';notify();},3500);
     try{recognizer?.stop();}catch{abort();state='paused';if(!failed)message='Reconhecimento interrompido. Revise ou retome.';notify();}
   }
-  return {start,stop,abort,busy};
+  function interrupt(){if(!busy())return;abort();state='paused';message='Reconhecimento pausado ao sair da tela. Revise a transcrição ou retome.';notify();}
+  return {start,stop,abort,busy,interrupt};
 }
 
 export function voiceMarkup(){
@@ -84,7 +85,7 @@ export function mountVoice(form,win=window){
     // Only offer local mode when a pt-BR model is already available. Never install silently.
     if(typeof Recognition.available==='function'){
       Promise.resolve().then(()=>Recognition.available({langs:['pt-BR'],processLocally:true})).then(result=>{
-        if(!disposed&&result==='available'){localWrap.hidden=false;local.checked=true;}
+        if(!disposed&&result==='available'){localWrap.hidden=false;if(!started)local.checked=true;}
       }).catch(()=>{});
     }
     start.addEventListener('click',()=>{
@@ -96,7 +97,7 @@ export function mountVoice(form,win=window){
     finish.addEventListener('click',()=>{finalizing=true;session.stop();});
   }
   const onHide=()=>{if(win.document.hidden&&session.busy())session.stop();};
-  const onPageHide=()=>session.abort();
+  const onPageHide=()=>session.interrupt();
   win.document.addEventListener('visibilitychange',onHide);win.addEventListener('pagehide',onPageHide);
   return ()=>{disposed=true;session.abort();win.document.removeEventListener('visibilitychange',onHide);win.removeEventListener('pagehide',onPageHide);};
 }
