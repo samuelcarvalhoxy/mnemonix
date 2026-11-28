@@ -41,7 +41,7 @@ function render(focus = false) {
   const current = Object.hasOwn(titles,page) ? page : 'inicio';
   const auth = current === 'auth' ? secondary || 'login' : memory.user && !memory.user.terms ? 'accept' : current === 'conta' && !memory.user ? 'login' : null;
   orbitWatch?.disconnect();
-  document.title = (titles[current] || 'Início') + ' · Mnemônix';
+  document.title = (titles[current] || 'Início') + ' · MnemolumeApp';
   if (auth) {
     root.innerHTML = authScreen(auth, {email: memory.authEmail, note: memory.authNote, error: memory.authError, registration: memory.registration});
   } else {
@@ -193,7 +193,7 @@ function download() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'mnemonix-' + day(Date.now()) + '.json';
+  a.download = 'mnemolumeapp-' + day(Date.now()) + '.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
@@ -396,7 +396,7 @@ document.addEventListener('click', async event => {
       const prompt = installPrompt;
       installPrompt = null;
       await prompt.prompt();
-    } else modal(genericDialog('Instalar o Mnemônix','Abra o menu do navegador e escolha Instalar aplicativo ou Adicionar à tela inicial. No Safari, a opção fica em Compartilhar.'));
+    } else modal(genericDialog('Instalar o MnemolumeApp','Abra o menu do navegador e escolha Instalar aplicativo ou Adicionar à tela inicial. No Safari, a opção fica em Compartilhar.'));
   }
 });
 
