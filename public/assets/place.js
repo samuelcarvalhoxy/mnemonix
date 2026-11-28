@@ -1,4 +1,4 @@
-import {words,makePlan,targetFor,compare,newDoc,advanceRead,submitRecall,beginReview,maskText} from './place-engine.js';
+import {makePlan,targetFor,newDoc,advanceRead,submitRecall,beginReview,maskText} from './place-engine.js';
 import {esc} from './views.js';
 const date = value => new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(value);
 const btn = (label,action,primary=false,extra='') => '<button class="btn '+(primary?'primary':'ghost')+'" type="button" data-place-action="'+action+'" '+extra+'>'+esc(label)+'</button>';
@@ -9,7 +9,6 @@ let activeId=null;
 let feedback='';
 let error=false;
 let identity=null;
-let spoken=false;
 export function placeView(){return '<div id="place-root"></div>';}
 export function mountPlace(root,context){
   if(!root)return;
@@ -70,7 +69,7 @@ export function mountPlace(root,context){
       if(action==='back'){activeId=null;show('',false,true);}
       if(!doc)return;
       if(action==='read'){save(advanceRead(doc));show('',false,true);root.querySelector('[name="answer"]')?.focus({preventScroll:true});}
-      if(action==='study'){save({...doc,phase:0,updated:Date.now()});show('Estude novamente; esta consulta não conta como recuperação independente.',false,true);}
+      if(action==='study'){save({...doc,phase:0,reviewLevel:doc.phase===3&&doc.due!==null?Math.max(0,doc.reviewLevel-1):doc.reviewLevel,updated:Date.now()});show('Estude novamente; esta consulta não conta como recuperação independente.',false,true);}
       if(action==='review'&&doc.due<=Date.now()){save(beginReview(doc));show('Reproduza o texto integral, sem pistas.',false,true);}
       if(action==='delete'&&window.confirm('Excluir este texto e seu progresso? Esta ação não pode ser desfeita.')){save(null);activeId=null;show('Texto excluído.',false,true);}
       if(action==='speak'&&doc.phase===0&&typeof speechSynthesis!=='undefined'){const text=targetFor(doc,makePlan(doc.source,doc.mode)).text;speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(text);utterance.lang='pt-BR';utterance.rate=.9;const voice=speechSynthesis.getVoices().find(v=>v.lang.toLowerCase().startsWith('pt')&&v.localService);if(!voice){show('Nenhuma voz portuguesa local disponível neste dispositivo.',true);return;}utterance.voice=voice;speechSynthesis.speak(utterance);}
