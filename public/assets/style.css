@@ -175,3 +175,12 @@ dialog::backdrop{background:#080914c9}
 
 /* Accommodate the longer brand name without truncation. */
 .brand{font-size:clamp(1.12rem,1.65vw,1.42rem);gap:7px}.brand-mark{flex:none}.rail .brand{justify-content:flex-start}.rail .brand-mark{width:34px;height:34px}.rail .brand-mark svg{width:23px;height:23px}@media(max-width:485px){.topbar .brand{font-size:clamp(.95rem,4vw,1.25rem);gap:5px}.topbar .brand-mark{width:30px;height:30px}.topbar .brand-mark svg{width:20px;height:20px}}@media(max-width:350px){.topbar-end .btn{padding-inline:6px;font-size:.76rem}}
+
+/* Optional, non-blocking PWA installation invitation. */
+#install-invite[hidden], [data-action="install"][hidden]{display:none!important}
+.install-invite{border-bottom:1px solid #514471;background:linear-gradient(105deg,#221c35,#151e2b);padding:10px max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left))}
+.install-inner{max-width:1440px;margin:auto;display:flex;align-items:center;gap:12px}
+.install-icon{border-radius:12px;flex:none;box-shadow:0 0 18px #a170ff32}
+.install-copy{flex:1;min-width:0;overflow-wrap:anywhere}.install-copy strong{font-weight:800;font-size:.98rem}.install-copy p{font-size:.82rem;color:var(--muted);margin-top:2px}
+.install-actions{display:flex;align-items:center;gap:8px;flex:none}
+@media(max-width:620px){.install-inner{display:grid;grid-template-columns:42px minmax(0,1fr);gap:8px 10px}.install-icon{width:42px;height:42px}.install-copy strong{font-size:.91rem}.install-copy p{font-size:.78rem}.install-actions{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.install-actions .btn{min-width:0;padding-inline:8px}}
