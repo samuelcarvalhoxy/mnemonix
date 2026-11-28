@@ -1,0 +1,64 @@
+export function words(text){return String(text).normalize('NFC').toLocaleLowerCase('pt-BR').match(/[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu)||[]}
+
+export function makePlan(source,mode='adaptive'){
+  const raw=String(source);const w=words(raw);if(!w.length||w.length>1500||raw.length>12000)throw Error('Use um texto de 1 a 1.500 palavras, com até 12.000 caracteres.');
+  const sentences=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter('pt-BR',{granularity:'sentence'}).segment(raw)].map(s=>s.segment):raw.split(/(?<=[.!?])\s+/);
+  const units=[];for(const sentence of sentences){const spans=[...sentence.matchAll(/[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu)];if(!spans.length){if(units.length)units[units.length-1]+=' '+sentence.trim();continue;}let start=0;for(let i=28;i<spans.length;i+=28){const end=spans[i].index;units.push(sentence.slice(start,end).trim());start=end;}units.push(sentence.slice(start).trim());}
+  if(words(units.join(' ')).join(' ')!==w.join(' '))throw Error('Não foi possível dividir o texto sem alterar as palavras.');
+  const steps=[];const width=mode==='classic'?units.length:3;
+  for(let start=0;start<units.length;start+=width){const end=Math.min(units.length,start+width);for(let i=start;i<end;i++)steps.push({kind:'learn',from:start,to:i+1});if(start>0)steps.push({kind:'link',from:start-1,to:start+1});}
+  steps.push({kind:'final',from:0,to:units.length});return {units,steps,count:w.length};
+}
+
+export function targetFor(doc,plan){const s=doc.repair!==null?{kind:'repair',from:doc.repair,to:doc.repair+1}:plan.steps[doc.cursor];if(!s)return null;return {...s,text:s.kind==='final'?doc.source:plan.units.slice(s.from,s.to).join(' ')}}
+
+export function compare(expected,actual){
+  const a=words(expected),b=words(actual);if(b.length>2000)throw Error('A resposta é muito longa. Limite de 2.000 palavras.');
+  let first=0;while(first<a.length&&first<b.length&&a[first]===b[first])first++;
+  if(first===a.length&&first===b.length)return {exact:true,accuracy:100,first,expected:'',actual:''};
+  let previous=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){const row=[i];for(let j=1;j<=b.length;j++)row[j]=Math.min(row[j-1]+1,previous[j]+1,previous[j-1]+(a[i-1]===b[j-1]?0:1));previous=row;}
+  return {exact:false,accuracy:Math.max(0,Math.min(99,Math.floor(100*(1-previous[b.length]/Math.max(1,a.length))))),first,expected:a[first]||'',actual:b[first]||''};
+}
+
+export function newDoc(title,source,mode,now=Date.now()){
+  const plan=makePlan(source,mode);return {title:String(title).trim().slice(0,80)||'Meu texto',source:String(source),mode:mode==='classic'?'classic':'adaptive',cursor:0,phase:0,repair:null,attempts:0,last:null,reviewLevel:0,due:null,created:now,updated:now,unitCount:plan.units.length};
+}
+
+export function advanceRead(doc,now=Date.now()){return {...doc,phase:doc.repair!==null||doc.mode==='classic'?3:1,updated:now}}
+
+export function submitRecall(doc,answer,now=Date.now()){
+  const plan=makePlan(doc.source,doc.mode),target=targetFor(doc,plan);if(!target||doc.phase===0)throw Error('Inicie a tentativa primeiro.');
+  const result=compare(target.text,answer);let next={...doc,attempts:doc.attempts+1,last:result.accuracy,updated:now};
+  if(!result.exact){if(doc.phase===3&&(target.kind==='link'||target.kind==='final')){let offset=result.first;let idx=target.from;for(;idx<target.to-1;idx++){const n=words(plan.units[idx]).length;if(offset<n)break;offset-=n;}next.repair=idx;if(target.kind==='final'&&doc.reviewLevel>0)next.reviewLevel= Math.max(0,doc.reviewLevel-1);}next.phase=0;}
+  else if(doc.phase<3){next.phase=doc.phase+1;}
+  else if(doc.repair!==null){next.repair=null;next.phase=3;}
+  else {next.cursor++;next.phase=0;if(next.cursor===plan.steps.length){const intervals=[600000,86400000,3*86400000,7*86400000,15*86400000,30*86400000,60*86400000,90*86400000];next.reviewLevel=Math.min(intervals.length,doc.due!==null?doc.reviewLevel+1:1);next.due=now+intervals[next.reviewLevel-1];}}
+  return {next,result};
+}
+
+export function beginReview(doc,now=Date.now()){const p=makePlan(doc.source,doc.mode);if(doc.cursor!==p.steps.length)throw Error('Conclua o treino atual primeiro.');return {...doc,cursor:p.steps.length-1,phase:3,repair:null,updated:now};}
+
+export function maskText(text,phase){let index=0;return text.replace(/[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu,word=>{const i=index++;return phase===1?(i%2===0?'▁'.repeat(Math.min(10,Array.from(word).length)):word):phase===2?Array.from(word)[0]+'…':'▁'.repeat(Math.min(10,Array.from(word).length));});}
+
+export function cleanDoc(value,now=Date.now()){
+  if(!value||typeof value!=='object'||typeof value.title!=='string'||value.title.length>80||typeof value.source!=='string'||!['classic','adaptive'].includes(value.mode))return null;
+  let p;try{p=makePlan(value.source,value.mode)}catch{return null}
+  const integer=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
+  if(!integer(value.cursor,0,p.steps.length)||!integer(value.phase,0,3)||!integer(value.attempts,0,1000000)||!integer(value.reviewLevel,0,8)||!integer(value.created,1,now+300000)||!integer(value.updated,value.created,now+300000)||!(value.last===null||integer(value.last,0,100))||!(value.due===null||integer(value.due,1,now+100*86400000))||!(value.repair===null||integer(value.repair,0,p.units.length-1)))return null;
+  if(value.cursor===p.steps.length&&(value.phase!==0||value.repair!==null||value.due===null||value.reviewLevel===0))return null;
+  if(value.repair!==null&&(value.cursor>=p.steps.length||!['link','final'].includes(p.steps[value.cursor].kind)||value.repair<p.steps[value.cursor].from||value.repair>=p.steps[value.cursor].to))return null;
+  const {title,source,mode,cursor,phase,repair,attempts,last,reviewLevel,due,created,updated}=value;
+  return {title,source,mode,cursor,phase,repair,attempts,last,reviewLevel,due,created,updated,unitCount:p.units.length};
+}
+
+export function applyTextChange(data,change){
+  const current=data.library.texts||{};const previous=current[change.id];
+  if(previous&&previous.updated>change.updated)return data;
+  const active=Object.values(current).filter(x=>x.doc).length;
+  if(change.doc&&!previous?.doc&&active>=12)return data;
+  data.library.texts={...current,[change.id]:{updated:change.updated,doc:change.doc}};
+  const deleted=Object.entries(data.library.texts).filter(([,v])=>!v.doc).sort((a,b)=>b[1].updated-a[1].updated);
+  for(const [id] of deleted.slice(0,50).length?deleted.slice(50):[])delete data.library.texts[id];
+  return data;
+}
