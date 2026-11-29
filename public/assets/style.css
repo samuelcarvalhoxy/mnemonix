@@ -189,3 +189,6 @@ dialog::backdrop{background:#080914c9}
 
 /* Voice recall: visual status reflects actual recognition events. */
 .place-voice{padding:14px;border:1px solid #514471;border-radius:14px;background:#1b2031;gap:10px}.place-voice [hidden]{display:none!important}.place-voice .actions .btn{flex:1 1 115px}.place-voice .voice-listening{color:var(--green);font-weight:800}.place-voice .voice-listening:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:8px;box-shadow:0 0 9px currentColor}.place-voice-interim{overflow-wrap:anywhere;white-space:pre-wrap}.place-voice-local .check{align-items:flex-start}.place-voice-local input{flex:none}.place-voice p{overflow-wrap:anywhere}
+
+/* Flexible John Place assessment */
+.place-tolerance{border-top:1px solid var(--line);padding-top:14px}.place-tolerance h3{font-size:1rem}.place-score{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--card-2)}.place-score strong{font-size:2rem;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--violet)}.place-score span{color:var(--muted);font-size:.85rem}.place-differences{padding-inline-start:20px;overflow-wrap:anywhere;line-height:1.6}.place-assessment .btn{min-height:44px;white-space:normal}.place-assessment .stack .btn{width:100%}

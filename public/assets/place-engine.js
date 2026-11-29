@@ -41,8 +41,14 @@ export function recallDifferences(expected,actual){
   return {...counts,examples:changes.reverse().slice(0,4)};
 }
 
+export const DEFAULT_MAX_ERROR=5;
+export const maxErrorFor=doc=>Number.isInteger(doc?.maxError)&&doc.maxError>=0&&doc.maxError<=99?doc.maxError:DEFAULT_MAX_ERROR;
+export function configureTolerance(doc,value,now=Date.now()){
+  if(!Number.isInteger(value)||value<0||value>99)throw Error('Informe um percentual inteiro entre 0 e 99.');
+  return {...doc,maxError:value,updated:Math.max(now,doc.updated+1)};
+}
 export function newDoc(title,source,mode,now=Date.now()){
-  const plan=makePlan(source,mode);return {title:String(title).trim().slice(0,80)||'Meu texto',source:String(source),mode:mode==='classic'?'classic':'adaptive',cursor:0,phase:0,repair:null,attempts:0,last:null,reviewLevel:0,due:null,created:now,updated:now,unitCount:plan.units.length};
+  const plan=makePlan(source,mode);return {title:String(title).trim().slice(0,80)||'Meu texto',source:String(source),mode:mode==='classic'?'classic':'adaptive',cursor:0,phase:0,repair:null,attempts:0,last:null,lastApproval:null,maxError:DEFAULT_MAX_ERROR,reviewLevel:0,due:null,created:now,updated:now,unitCount:plan.units.length};
 }
 
 // A revised text keeps its identity. Credit only completed steps whose targets
@@ -62,19 +68,46 @@ export function editDoc(doc,title,source,now=Date.now()){
   let cursor=0;
   // Do not credit a final test of a different text, even if earlier steps match.
   while(cursor<doc.cursor&&plan.steps[cursor]?.kind!=='final'&&sameStep(oldPlan.steps[cursor],plan.steps[cursor]))cursor++;
-  return {...next,created:doc.created,updated,cursor,phase:plan.steps[cursor]?.kind==='final'?3:0};
+  return {...next,maxError:maxErrorFor(doc),created:doc.created,updated,cursor,phase:plan.steps[cursor]?.kind==='final'?3:0};
 }
 
 export function advanceRead(doc,now=Date.now()){return {...doc,phase:doc.repair!==null||doc.mode==='classic'?3:1,updated:now}}
 
-export function submitRecall(doc,answer,now=Date.now()){
-  const plan=makePlan(doc.source,doc.mode),target=targetFor(doc,plan);if(!target||doc.phase===0)throw Error('Inicie a tentativa primeiro.');
-  const result=compare(target.text,answer);let next={...doc,attempts:doc.attempts+1,last:result.accuracy,updated:now};
-  if(!result.exact){if(doc.phase===3&&(target.kind==='link'||target.kind==='final')){let offset=result.first;let idx=target.from;for(;idx<target.to-1;idx++){const n=words(plan.units[idx]).length;if(offset<n)break;offset-=n;}next.repair=idx;if(target.kind==='final'&&doc.reviewLevel>0)next.reviewLevel= Math.max(0,doc.reviewLevel-1);}next.phase=0;}
-  else if(doc.phase<3){next.phase=doc.phase+1;}
+export function assessRecall(doc,answer){
+  const target=targetFor(doc,makePlan(doc.source,doc.mode));
+  if(!target||doc.phase===0)throw Error('Inicie a tentativa primeiro.');
+  if(!words(answer).length)throw Error('Digite ou fale ao menos uma palavra antes de conferir.');
+  const result=compare(target.text,answer);
+  return {...result,minimum:100-maxErrorFor(doc),approved:result.accuracy>=100-maxErrorFor(doc)};
+}
+
+// An explicit decision only affects progression; never inflate measured precision.
+export function submitRecall(doc,answer,now=Date.now(),decision='auto'){
+  if(!['auto','accept','retry','review'].includes(decision))throw Error('Decisão de avaliação inválida.');
+  const plan=makePlan(doc.source,doc.mode),target=targetFor(doc,plan),result=assessRecall(doc,answer);
+  const approved=decision==='accept'||(decision==='auto'&&result.approved);
+  const approval=approved?(result.exact?'exact':decision==='accept'&&!result.approved?'manual':'tolerance'):null;
+  let next={...doc,maxError:maxErrorFor(doc),attempts:doc.attempts+1,last:result.accuracy,lastApproval:approval,updated:Math.max(now,doc.updated+1)};
+  if(decision==='retry')return {next,result:{...result,approved:false,approval:null}};
+  if(!approved){
+    if(doc.phase===3&&(target.kind==='link'||target.kind==='final')){
+      let offset=result.first;let idx=target.from;
+      for(;idx<target.to-1;idx++){const n=words(plan.units[idx]).length;if(offset<n)break;offset-=n;}
+      next.repair=idx;
+      if(target.kind==='final'&&doc.reviewLevel>0)next.reviewLevel=Math.max(0,doc.reviewLevel-1);
+    }
+    next.phase=0;
+  }else if(doc.phase<3){next.phase=doc.phase+1;}
   else if(doc.repair!==null){next.repair=null;next.phase=3;}
-  else {next.cursor++;next.phase=plan.steps[next.cursor]?.kind==='final'?3:0;if(next.cursor===plan.steps.length){const intervals=[600000,86400000,3*86400000,7*86400000,15*86400000,30*86400000,60*86400000,90*86400000];next.reviewLevel=Math.min(intervals.length,doc.due!==null?doc.reviewLevel+1:1);next.due=now+intervals[next.reviewLevel-1];}}
-  return {next,result};
+  else{
+    next.cursor++;next.phase=plan.steps[next.cursor]?.kind==='final'?3:0;
+    if(next.cursor===plan.steps.length){
+      const intervals=[600000,86400000,3*86400000,7*86400000,15*86400000,30*86400000,60*86400000,90*86400000];
+      next.reviewLevel=Math.min(intervals.length,doc.due!==null?doc.reviewLevel+1:1);
+      next.due=now+intervals[next.reviewLevel-1];
+    }
+  }
+  return {next,result:{...result,approved,approval}};
 }
 
 export function beginReview(doc,now=Date.now()){const p=makePlan(doc.source,doc.mode);if(doc.cursor!==p.steps.length)throw Error('Conclua o treino atual primeiro.');return {...doc,cursor:p.steps.length-1,phase:3,repair:null,updated:now};}
@@ -88,8 +121,10 @@ export function cleanDoc(value,now=Date.now()){
   if(!integer(value.cursor,0,p.steps.length)||!integer(value.phase,0,3)||!integer(value.attempts,0,1000000)||!integer(value.reviewLevel,0,8)||!integer(value.created,1,now+300000)||!integer(value.updated,value.created,now+300000)||!(value.last===null||integer(value.last,0,100))||!(value.due===null||integer(value.due,1,now+100*86400000))||!(value.repair===null||integer(value.repair,0,p.units.length-1)))return null;
   if(value.cursor===p.steps.length&&(value.phase!==0||value.repair!==null||value.due===null||value.reviewLevel===0))return null;
   if(value.repair!==null&&(value.cursor>=p.steps.length||!['link','final'].includes(p.steps[value.cursor].kind)||value.repair<p.steps[value.cursor].from||value.repair>=p.steps[value.cursor].to))return null;
+  if(value.maxError!==undefined&&!integer(value.maxError,0,99))return null;
+  if(value.lastApproval!==undefined&&![null,'exact','tolerance','manual'].includes(value.lastApproval))return null;
   const {title,source,mode,cursor,phase,repair,attempts,last,reviewLevel,due,created,updated}=value;
-  return {title,source,mode,cursor,phase,repair,attempts,last,reviewLevel,due,created,updated,unitCount:p.units.length};
+  return {title,source,mode,cursor,phase,repair,attempts,last,lastApproval:value.lastApproval??(value.lastApproval===undefined&&last===100?'exact':null),maxError:maxErrorFor(value),reviewLevel,due,created,updated,unitCount:p.units.length};
 }
 
 export function applyTextChange(data,change){
