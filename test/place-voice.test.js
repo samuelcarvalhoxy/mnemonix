@@ -51,3 +51,30 @@ test('word alignment identifies omitted, added and substituted words',()=>{
   assert.equal(recallDifferences('bom dia','boa dia').replaced,1);
   const d=recallDifferences('Olá, mundo!','olá mundo');assert.equal(d.omitted+d.added+d.replaced,0);
 });
+
+test('service startup without words warns at 8s and stops at 12s',()=>{
+  const f=fixture();f.session.start('texto anterior');const r=f.instances[0];r.onstart();r.onaudiostart();r.onspeechstart();
+  assert.equal(f.last().observed,false);assert.equal(f.last().confirmedWords,0);
+  const tick=()=>{const [id,fn]=[...f.timers.entries()][0];f.timers.delete(id);fn();};
+  tick();assert.match(f.last().message,/8 segundos/);assert.equal(f.last().warning,true);
+  tick();assert.equal(r.stopped,true);r.onend();
+  assert.equal(f.last().state,'paused');assert.equal(f.last().text,'texto anterior');assert.match(f.last().message,/nenhuma palavra/i);
+});
+test('real interim text updates immediately; duplicate results do not reset inactivity',()=>{
+  const f=fixture();f.session.start();const r=f.instances[0];r.onstart();
+  r.onresult({results:[part('uma frase',false)]});assert.equal(f.last().observed,true);assert.equal(f.last().interimWords,2);
+  const timer=[...f.timers.keys()][0];r.onresult({results:[part('uma frase',false)]});assert.equal([...f.timers.keys()][0],timer);
+  r.onresult({results:[part('uma frase nova',false)]});assert.notEqual([...f.timers.keys()][0],timer);
+  f.session.stop();r.onend();assert.equal(f.last().text,'uma frase nova');assert.equal(f.last().provisional,true);
+});
+test('short phrases mode and stop timeout preserve provisional words',()=>{
+  const f=fixture();f.session.start('começo',false,true);const r=f.instances[0];assert.equal(r.continuous,false);r.onstart();
+  r.onresult({results:[part('meio'),part('fim',false)]});f.session.stop();
+  const [id,fn]=[...f.timers.entries()][0];f.timers.delete(id);fn();
+  assert.equal(f.last().state,'paused');assert.equal(f.last().text,'começo meio fim');assert.equal(f.last().provisional,true);
+});
+test('warning clears when new recognized words arrive',()=>{
+  const f=fixture();f.session.start();const r=f.instances[0];r.onstart();const [id,fn]=[...f.timers.entries()][0];f.timers.delete(id);fn();
+  assert.equal(f.last().warning,true);r.onresult({results:[part('agora sim')]});assert.equal(f.last().warning,false);assert.equal(f.last().confirmedWords,2);
+  r.onend();assert.equal(f.last().text,'agora sim');assert.equal(f.timers.size,0);
+});
