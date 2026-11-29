@@ -46,14 +46,14 @@ test('invalid edits do not mutate the original',()=>{
   assert.equal(d.source,source);assert.equal(d.title,'Original');
 });
 
-test('default tolerance accepts 98% without inflating accuracy; strict mode remains available',()=>{
+test('default tolerance accepts 99% without inflating accuracy; strict mode remains available',()=>{
   let d=advanceRead(newDoc('T','Uma palavra '.repeat(50).trim(),'classic',now),now+1);
   // Use the full text as the final target, not just the first 28-word unit.
   const plan=makePlan(d.source,d.mode);d={...d,cursor:plan.steps.length-1,phase:3};
   const answer=d.source.replace('Uma','Unma');const r=assessRecall(d,answer);
   assert.equal(r.accuracy,99);assert.equal(r.approved,true);
   const pass=submitRecall(d,answer,now+2);assert.equal(pass.next.cursor,plan.steps.length);assert.equal(pass.next.last,99);assert.equal(pass.next.lastApproval,'tolerance');
-  d=configureTolerance(d,0,now+2);assert.equal(assessRecall(d,answer).approved,false);
+  d=configureTolerance(d,0,now+2,'strict');assert.equal(assessRecall(d,answer).approved,false);
   assert.equal(submitRecall(d,answer,now+3).next.cursor,d.cursor);
 });
 test('manual acceptance advances the original phase without penalties or falsifying score',()=>{
@@ -78,4 +78,44 @@ test('tolerance survives cleanDoc and edits, old docs get default, invalid setti
   d=configureTolerance(d,12,now+1);assert.equal(cleanDoc(d,now+1).maxError,12);
   assert.equal(editDoc(d,'Nova','Texto novo.',now+2).maxError,12);
   assert.throws(()=>configureTolerance(d,100));assert.throws(()=>configureTolerance(d,-1));assert.equal(cleanDoc({...d,maxError:100},now+2),null);
+});
+
+test('weighted evaluation distinguishes typos, accents and memory errors',()=>{
+  assert.equal(compare('Bom dia a todos','Bom dia a tods','strict').accuracy,75);
+  assert.equal(compare('Bom dia a todos','Bom dia a tods','intelligent').accuracy,97.5);
+  assert.equal(compare('Bom dia a todos','Bom dia a tods','flexible').accuracy,98.75);
+  assert.equal(compare('Bom dia a todos','Bom dia a vocês','intelligent').accuracy,75);
+  assert.equal(compare('Bom dia a todos','Bom dia a','intelligent').accuracy,75);
+  assert.equal(compare('Bom dia a todos','Bom dia a todos todos','intelligent').accuracy,75);
+  assert.ok(compare('Bom dia a todos','dia Bom a todos','intelligent').accuracy<100);
+  assert.equal(compare('Café','Cafe','intelligent').accuracy,100);
+  assert.equal(compare('Café','Cafe','intelligent').exact,false);
+  assert.equal(compare('Café','Cafe','strict').accuracy,0);
+  assert.equal(compare('Conta 1234','Conta 1235','flexible').accuracy,50);
+  assert.equal(compare('não vou','vou','flexible').accuracy,50);
+});
+test('weighted diagnostics reflect the same alignment',()=>{
+  const r=compare('Café realmente todos','Cafe realment todos extra','intelligent');
+  assert.equal(r.accuracy,63.33);assert.equal(r.differences.accent,1);
+  assert.equal(r.differences.minor,1);assert.equal(r.differences.added,1);
+  assert.equal(r.differences.replaced,0);assert.equal(r.errorWeight,1.1);
+  assert.equal(compare('realmente','realmetne','intelligent').accuracy,90);
+  assert.equal(compare('casa','caso','intelligent').accuracy,0);
+  assert.equal(compare('realmente','realmnte','flexible').accuracy,95);
+});
+test('hybrid criteria preserve decimals and prior progress',()=>{
+  let d=advanceRead(newDoc('T','Bom dia a todos.','classic',now),now+1);
+  assert.equal(d.evaluationMode,'intelligent');
+  const next=submitRecall(d,'Bom dia a tods',now+2).next;
+  assert.equal(next.last,97.5);assert.equal(next.lastEvaluationMode,'intelligent');assert.equal(next.lastApproval,'tolerance');
+  assert.deepEqual(cleanDoc(next,now+2),next);
+  const configured=configureTolerance(next,0,now+3,'strict');
+  assert.equal(configured.last,97.5);assert.equal(configured.lastEvaluationMode,'intelligent');
+  assert.equal(configured.cursor,next.cursor);assert.equal(configured.evaluationMode,'strict');
+  assert.equal(editDoc(configured,'T','Outro conteúdo.',now+4).evaluationMode,'strict');
+  const {evaluationMode,lastEvaluationMode,...legacy}=next;
+  assert.equal(cleanDoc(legacy,now+2).evaluationMode,'intelligent');
+  assert.equal(cleanDoc(legacy,now+2).lastEvaluationMode,'strict');
+  assert.equal(cleanDoc({...next,evaluationMode:'invalid'},now+2),null);
+  assert.throws(()=>configureTolerance(next,5,now+3,'invalid'));
 });

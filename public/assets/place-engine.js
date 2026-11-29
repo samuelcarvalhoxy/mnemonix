@@ -13,42 +13,90 @@ export function makePlan(source,mode='adaptive'){
 
 export function targetFor(doc,plan){const s=doc.repair!==null?{kind:'repair',from:doc.repair,to:doc.repair+1}:plan.steps[doc.cursor];if(!s)return null;return {...s,text:s.kind==='final'?doc.source:plan.units.slice(s.from,s.to).join(' ')}}
 
-export function compare(expected,actual){
-  const a=words(expected),b=words(actual);if(b.length>2000)throw Error('A resposta é muito longa. Limite de 2.000 palavras.');
-  let first=0;while(first<a.length&&first<b.length&&a[first]===b[first])first++;
-  if(first===a.length&&first===b.length)return {exact:true,accuracy:100,first,expected:'',actual:''};
-  let previous=Array.from({length:b.length+1},(_,i)=>i);
-  for(let i=1;i<=a.length;i++){const row=[i];for(let j=1;j<=b.length;j++)row[j]=Math.min(row[j-1]+1,previous[j]+1,previous[j-1]+(a[i-1]===b[j-1]?0:1));previous=row;}
-  return {exact:false,accuracy:Math.max(0,Math.min(99,Math.floor(100*(1-previous[b.length]/Math.max(1,a.length))))),first,expected:a[first]||'',actual:b[first]||''};
+// Weighted word alignment; spelling similarity is not semantic equivalence.
+export const EVALUATION_MODES=['strict','intelligent','flexible'];
+export const DEFAULT_EVALUATION_MODE='intelligent';
+export const evaluationModeFor=doc=>EVALUATION_MODES.includes(doc?.evaluationMode)?doc.evaluationMode:DEFAULT_EVALUATION_MODE;
+const UNIT=20;
+const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'');
+function oneEdit(a,b,allowSubstitution){
+  if(a===b||Math.abs(a.length-b.length)>1)return false;
+  if(a.length>b.length)return oneEdit(b,a,allowSubstitution);
+  let i=0;while(i<a.length&&a[i]===b[i])i++;
+  if(a.length!==b.length){for(let j=i;j<a.length;j++)if(a[j]!==b[j+1])return false;return true;}
+  if(i+1<a.length&&a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2))return true;
+  return allowSubstitution&&a.slice(i+1)===b.slice(i+1);
 }
-
-// Align recognized words without guessing meaning or treating transcription errors as certainty.
-export function recallDifferences(expected,actual){
+function withinTwo(a,b){
+  if(Math.abs(a.length-b.length)>2||Math.min(a.length,b.length)<8||Math.max(a.length,b.length)>64||
+    !(a.slice(0,2)===b.slice(0,2)||a.slice(-2)===b.slice(-2)))return false;
+  let row=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){
+    const next=[i];for(let j=1;j<=b.length;j++)next[j]=Math.min(next[j-1]+1,row[j]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));
+    row=next;
+  }
+  return row[b.length]<=2;
+}
+function info(word,mode){return {word,fold:mode==='strict'?word:fold(word),letters:/^\p{L}+$/u.test(word)};}
+function substitution(a,b,mode){
+  if(a.word===b.word)return 0;
+  if(mode==='strict')return UNIT;
+  if(a.fold===b.fold)return 0;
+  if(!a.letters||!b.letters)return UNIT;
+  const x=a.fold,y=b.fold,min=Math.min(x.length,y.length);
+  if(Math.max(x.length,y.length)>64)return UNIT;
+  if(mode==='intelligent'&&min>=4&&oneEdit(x,y,min>=5))return 2;
+  if(mode==='flexible'){
+    if(min>=3&&oneEdit(x,y,min>=4))return 1;
+    if(withinTwo(x,y))return 5;
+  }
+  return UNIT;
+}
+function alignRecall(expected,actual,mode='strict'){
+  if(!EVALUATION_MODES.includes(mode))throw Error('Modo de avaliação inválido.');
   const a=words(expected),b=words(actual);
   if(a.length>1500||b.length>2000)throw Error('Texto muito longo para análise.');
-  const rows=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1));
-  for(let i=0;i<=a.length;i++)rows[i][0]=i;
-  for(let j=0;j<=b.length;j++)rows[0][j]=j;
-  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)rows[i][j]=Math.min(rows[i-1][j]+1,rows[i][j-1]+1,rows[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
-  let i=a.length,j=b.length;const changes=[];
-  const counts={omitted:0,added:0,replaced:0};
+  const aa=a.map(x=>info(x,mode)),bb=b.map(x=>info(x,mode));
+  const rows=Array.from({length:a.length+1},()=>new Uint32Array(b.length+1));
+  for(let i=0;i<=a.length;i++)rows[i][0]=i*UNIT;
+  for(let j=0;j<=b.length;j++)rows[0][j]=j*UNIT;
+  const cache=new Map();
+  const cost=(i,j)=>{
+    const x=aa[i],y=bb[j];if(x.word===y.word)return 0;if(mode==='strict')return UNIT;
+    const key=x.word+'|'+y.word;if(cache.has(key))return cache.get(key);
+    const c=substitution(x,y,mode);if(cache.size<16384)cache.set(key,c);return c;
+  };
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)rows[i][j]=Math.min(rows[i-1][j]+UNIT,rows[i][j-1]+UNIT,rows[i-1][j-1]+cost(i-1,j-1));
+  let i=a.length,j=b.length;const changes=[],counts={omitted:0,added:0,replaced:0,minor:0,accent:0};
   while(i||j){
-    if(i&&j&&a[i-1]===b[j-1]&&rows[i][j]===rows[i-1][j-1]){i--;j--;continue;}
-    if(i&&j&&rows[i][j]===rows[i-1][j-1]+1){changes.push({kind:'replaced',expected:a[--i],actual:b[--j]});counts.replaced++;}
-    else if(i&&rows[i][j]===rows[i-1][j]+1){changes.push({kind:'omitted',expected:a[--i]});counts.omitted++;}
-    else{changes.push({kind:'added',actual:b[--j]});counts.added++;}
+    const c=i&&j?cost(i-1,j-1):UNIT;
+    if(i&&j&&rows[i][j]===rows[i-1][j-1]+c){
+      i--;j--;if(a[i]!==b[j]){
+        const kind=c===0?'accent':c<UNIT?'minor':'replaced';
+        counts[kind]++;changes.push({kind,expected:a[i],actual:b[j],index:i,weight:c/UNIT});
+      }
+    }else if(i&&rows[i][j]===rows[i-1][j]+UNIT){
+      i--;counts.omitted++;changes.push({kind:'omitted',expected:a[i],index:i,weight:1});
+    }else{j--;counts.added++;changes.push({kind:'added',actual:b[j],index:i,weight:1});}
   }
-  return {...counts,examples:changes.reverse().slice(0,4)};
+  changes.reverse();
+  const distance=rows[a.length][b.length],denominator=Math.max(1,a.length)*UNIT;
+  const accuracy=Math.floor(Math.max(0,denominator-distance)*10000/denominator)/100;
+  const first=changes.find(x=>x.weight>0)||changes[0];
+  return {exact:changes.length===0,accuracy,first:first?.index??a.length,expected:first?.expected||'',actual:first?.actual||'',errorWeight:distance/UNIT,evaluationMode:mode,differences:{...counts,examples:changes.filter(x=>x.weight>0).concat(changes.filter(x=>x.weight===0)).slice(0,4)}};
 }
+export function compare(expected,actual,mode='strict'){return alignRecall(expected,actual,mode);}
+export function recallDifferences(expected,actual,mode='strict'){return alignRecall(expected,actual,mode).differences;}
 
 export const DEFAULT_MAX_ERROR=5;
 export const maxErrorFor=doc=>Number.isInteger(doc?.maxError)&&doc.maxError>=0&&doc.maxError<=99?doc.maxError:DEFAULT_MAX_ERROR;
-export function configureTolerance(doc,value,now=Date.now()){
+export function configureTolerance(doc,value,now=Date.now(),evaluationMode=evaluationModeFor(doc)){
   if(!Number.isInteger(value)||value<0||value>99)throw Error('Informe um percentual inteiro entre 0 e 99.');
-  return {...doc,maxError:value,updated:Math.max(now,doc.updated+1)};
+  if(!EVALUATION_MODES.includes(evaluationMode))throw Error('Modo de avaliação inválido.');
+  return {...doc,maxError:value,evaluationMode,lastEvaluationMode:doc.lastEvaluationMode??(doc.last!==null?'strict':null),updated:Math.max(now,doc.updated+1)};
 }
 export function newDoc(title,source,mode,now=Date.now()){
-  const plan=makePlan(source,mode);return {title:String(title).trim().slice(0,80)||'Meu texto',source:String(source),mode:mode==='classic'?'classic':'adaptive',cursor:0,phase:0,repair:null,attempts:0,last:null,lastApproval:null,maxError:DEFAULT_MAX_ERROR,reviewLevel:0,due:null,created:now,updated:now,unitCount:plan.units.length};
+  const plan=makePlan(source,mode);return {title:String(title).trim().slice(0,80)||'Meu texto',source:String(source),mode:mode==='classic'?'classic':'adaptive',cursor:0,phase:0,repair:null,attempts:0,last:null,lastApproval:null,lastEvaluationMode:null,evaluationMode:DEFAULT_EVALUATION_MODE,maxError:DEFAULT_MAX_ERROR,reviewLevel:0,due:null,created:now,updated:now,unitCount:plan.units.length};
 }
 
 // A revised text keeps its identity. Credit only completed steps whose targets
@@ -68,7 +116,7 @@ export function editDoc(doc,title,source,now=Date.now()){
   let cursor=0;
   // Do not credit a final test of a different text, even if earlier steps match.
   while(cursor<doc.cursor&&plan.steps[cursor]?.kind!=='final'&&sameStep(oldPlan.steps[cursor],plan.steps[cursor]))cursor++;
-  return {...next,maxError:maxErrorFor(doc),created:doc.created,updated,cursor,phase:plan.steps[cursor]?.kind==='final'?3:0};
+  return {...next,maxError:maxErrorFor(doc),evaluationMode:evaluationModeFor(doc),created:doc.created,updated,cursor,phase:plan.steps[cursor]?.kind==='final'?3:0};
 }
 
 export function advanceRead(doc,now=Date.now()){return {...doc,phase:doc.repair!==null||doc.mode==='classic'?3:1,updated:now}}
@@ -77,7 +125,7 @@ export function assessRecall(doc,answer){
   const target=targetFor(doc,makePlan(doc.source,doc.mode));
   if(!target||doc.phase===0)throw Error('Inicie a tentativa primeiro.');
   if(!words(answer).length)throw Error('Digite ou fale ao menos uma palavra antes de conferir.');
-  const result=compare(target.text,answer);
+  const result=compare(target.text,answer,evaluationModeFor(doc));
   return {...result,minimum:100-maxErrorFor(doc),approved:result.accuracy>=100-maxErrorFor(doc)};
 }
 
@@ -87,7 +135,7 @@ export function submitRecall(doc,answer,now=Date.now(),decision='auto'){
   const plan=makePlan(doc.source,doc.mode),target=targetFor(doc,plan),result=assessRecall(doc,answer);
   const approved=decision==='accept'||(decision==='auto'&&result.approved);
   const approval=approved?(result.exact?'exact':decision==='accept'&&!result.approved?'manual':'tolerance'):null;
-  let next={...doc,maxError:maxErrorFor(doc),attempts:doc.attempts+1,last:result.accuracy,lastApproval:approval,updated:Math.max(now,doc.updated+1)};
+  let next={...doc,maxError:maxErrorFor(doc),attempts:doc.attempts+1,last:result.accuracy,lastApproval:approval,evaluationMode:evaluationModeFor(doc),lastEvaluationMode:result.evaluationMode,updated:Math.max(now,doc.updated+1)};
   if(decision==='retry')return {next,result:{...result,approved:false,approval:null}};
   if(!approved){
     if(doc.phase===3&&(target.kind==='link'||target.kind==='final')){
@@ -118,13 +166,15 @@ export function cleanDoc(value,now=Date.now()){
   if(!value||typeof value!=='object'||typeof value.title!=='string'||value.title.length>80||typeof value.source!=='string'||!['classic','adaptive'].includes(value.mode))return null;
   let p;try{p=makePlan(value.source,value.mode)}catch{return null}
   const integer=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
-  if(!integer(value.cursor,0,p.steps.length)||!integer(value.phase,0,3)||!integer(value.attempts,0,1000000)||!integer(value.reviewLevel,0,8)||!integer(value.created,1,now+300000)||!integer(value.updated,value.created,now+300000)||!(value.last===null||integer(value.last,0,100))||!(value.due===null||integer(value.due,1,now+100*86400000))||!(value.repair===null||integer(value.repair,0,p.units.length-1)))return null;
+  if(!integer(value.cursor,0,p.steps.length)||!integer(value.phase,0,3)||!integer(value.attempts,0,1000000)||!integer(value.reviewLevel,0,8)||!integer(value.created,1,now+300000)||!integer(value.updated,value.created,now+300000)||!(value.last===null||(typeof value.last==='number'&&Number.isFinite(value.last)&&value.last>=0&&value.last<=100))||!(value.due===null||integer(value.due,1,now+100*86400000))||!(value.repair===null||integer(value.repair,0,p.units.length-1)))return null;
   if(value.cursor===p.steps.length&&(value.phase!==0||value.repair!==null||value.due===null||value.reviewLevel===0))return null;
   if(value.repair!==null&&(value.cursor>=p.steps.length||!['link','final'].includes(p.steps[value.cursor].kind)||value.repair<p.steps[value.cursor].from||value.repair>=p.steps[value.cursor].to))return null;
   if(value.maxError!==undefined&&!integer(value.maxError,0,99))return null;
+  if(value.evaluationMode!==undefined&&!EVALUATION_MODES.includes(value.evaluationMode))return null;
+  if(value.lastEvaluationMode!==undefined&&value.lastEvaluationMode!==null&&!EVALUATION_MODES.includes(value.lastEvaluationMode))return null;
   if(value.lastApproval!==undefined&&![null,'exact','tolerance','manual'].includes(value.lastApproval))return null;
   const {title,source,mode,cursor,phase,repair,attempts,last,reviewLevel,due,created,updated}=value;
-  return {title,source,mode,cursor,phase,repair,attempts,last,lastApproval:value.lastApproval??(value.lastApproval===undefined&&last===100?'exact':null),maxError:maxErrorFor(value),reviewLevel,due,created,updated,unitCount:p.units.length};
+  return {title,source,mode,cursor,phase,repair,attempts,last,lastApproval:value.lastApproval??(value.lastApproval===undefined&&last===100?'exact':null),maxError:maxErrorFor(value),evaluationMode:evaluationModeFor(value),lastEvaluationMode:value.lastEvaluationMode??(last!==null?'strict':null),reviewLevel,due,created,updated,unitCount:p.units.length};
 }
 
 export function applyTextChange(data,change){
