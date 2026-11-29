@@ -22,6 +22,25 @@ export function compare(expected,actual){
   return {exact:false,accuracy:Math.max(0,Math.min(99,Math.floor(100*(1-previous[b.length]/Math.max(1,a.length))))),first,expected:a[first]||'',actual:b[first]||''};
 }
 
+// Align recognized words without guessing meaning or treating transcription errors as certainty.
+export function recallDifferences(expected,actual){
+  const a=words(expected),b=words(actual);
+  if(a.length>1500||b.length>2000)throw Error('Texto muito longo para análise.');
+  const rows=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1));
+  for(let i=0;i<=a.length;i++)rows[i][0]=i;
+  for(let j=0;j<=b.length;j++)rows[0][j]=j;
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)rows[i][j]=Math.min(rows[i-1][j]+1,rows[i][j-1]+1,rows[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  let i=a.length,j=b.length;const changes=[];
+  const counts={omitted:0,added:0,replaced:0};
+  while(i||j){
+    if(i&&j&&a[i-1]===b[j-1]&&rows[i][j]===rows[i-1][j-1]){i--;j--;continue;}
+    if(i&&j&&rows[i][j]===rows[i-1][j-1]+1){changes.push({kind:'replaced',expected:a[--i],actual:b[--j]});counts.replaced++;}
+    else if(i&&rows[i][j]===rows[i-1][j]+1){changes.push({kind:'omitted',expected:a[--i]});counts.omitted++;}
+    else{changes.push({kind:'added',actual:b[--j]});counts.added++;}
+  }
+  return {...counts,examples:changes.reverse().slice(0,4)};
+}
+
 export function newDoc(title,source,mode,now=Date.now()){
   const plan=makePlan(source,mode);return {title:String(title).trim().slice(0,80)||'Meu texto',source:String(source),mode:mode==='classic'?'classic':'adaptive',cursor:0,phase:0,repair:null,attempts:0,last:null,reviewLevel:0,due:null,created:now,updated:now,unitCount:plan.units.length};
 }

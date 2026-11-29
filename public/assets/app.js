@@ -1,5 +1,5 @@
 import {mountInstall} from './install.js';
-import {placeView, mountPlace} from './place.js';
+import {placeView, mountPlace, unmountPlaceVoice} from './place.js';
 import {drawOrbit} from './art.js';
 import {account, authScreen, catalog, dashboard, detail, genericDialog, legalDialog, library, progress, running, shell} from './views.js';
 import {TERMS_VERSION} from './legal.js';
@@ -38,6 +38,7 @@ function setSync(text) {
   setMessage('account-sync', text);
 }
 function render(focus = false) {
+  unmountPlaceVoice();
   const [page, secondary] = parts();
   const current = Object.hasOwn(titles,page) ? page : 'inicio';
   const auth = current === 'auth' ? secondary || 'login' : memory.user && !memory.user.terms ? 'accept' : current === 'conta' && !memory.user ? 'login' : null;
@@ -130,7 +131,7 @@ async function activate(user, rerender = true) {
     putAccountCopy(user,state);
     memory.data = memory.pending.reduce(applyChange,state);
     setSync(memory.pending.length ? 'Aguardando sincronização' : 'Sincronizado');
-    if (!memory.run && !find('form:focus-within') && !find('dialog[open]')) render(false);
+    if (!memory.run && !find('form:focus-within') && !find('[data-place-form="recall"]') && !find('dialog[open]')) render(false);
   } catch (error) {
     if (attempt === memory.loadVersion) setSync(error.status === 401 ? 'Sessão expirada. Entre novamente.' : 'Progresso local disponível');
   }
