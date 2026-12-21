@@ -4,7 +4,7 @@ import {drawOrbit} from './art.js';
 import {account, authScreen, catalog, dashboard, detail, genericDialog, legalDialog, library, progress, running, shell} from './views.js';
 import {TERMS_VERSION} from './legal.js';
 import {MODES, SUITS, day, emptyProgress, levelFor, makeRound, normalize, reviewResult} from './training.js';
-import {applyChange, fromLegacy, getAccountCopy, getPending, loadGuest, putAccountCopy, putPending, request, saveGuest} from './progress.js';
+import {applyChange, clearAccountLocal, getAccountCopy, getPending, loadGuest, parseBackup, putAccountCopy, putPending, request, saveGuest} from './progress.js';
 
 const root = document.querySelector('#app');
 const announcement = document.querySelector('#announcement');
@@ -223,9 +223,23 @@ async function handleAuth(form, values) {
     location.replace('#auth/login');
   }
 }
-async function logout() {
+async function logout(discardPending = false) {
+  const user = memory.user;
   try {
+    if (user && memory.pending.length && !discardPending) {
+      setSync('Sincronizando antes de sair…');
+      await flush();
+      while (syncing) await new Promise(resolve => setTimeout(resolve, 100));
+      if (memory.user?.id === user.id && memory.pending.length) {
+        modal(genericDialog('Alterações ainda não sincronizadas',
+          'Há alterações neste aparelho que ainda não chegaram à conta. Para proteger sua privacidade, sair agora apagará a cópia local e essas alterações pendentes. Se quiser preservá-las, cancele e tente sincronizar novamente.',
+          'logout-discard','Sair e apagar pendências','close'));
+        setMessage('feedback','Sincronização pendente. Saída não concluída.',true);
+        return;
+      }
+    }
     await request('auth', {action:'logout'});
+    if (user) clearAccountLocal(user, {discardPending});
     memory.run = null;
     await activate(null,false);
     memory.authNote = '';
@@ -308,13 +322,34 @@ document.addEventListener('change', async event => {
     const file = target.files[0];
     target.value = '';
     try {
-      if (file.size > 1e6) throw new Error('O arquivo de backup deve ter até 1 MB.');
-      const parsed = JSON.parse(await file.text());
-      const items = Array.isArray(parsed) ? parsed : parsed.items;
-      if (!Array.isArray(items) || !items.some(item => item && typeof item.numberValue === 'string')) throw new Error('Escolha um backup válido do Sistema Maior.');
-      const legacy = fromLegacy(items);
-      save({library:legacy.library,reviews:legacy.reviews});
-      setMessage('feedback','Associações e revisões importadas.');
+      if (file.size > 5e6) throw new Error('O arquivo de backup deve ter até 5 MB.');
+      const backup = parseBackup(JSON.parse(await file.text()));
+      if (!backup) throw new Error('Escolha um backup válido do MnemolumeApp ou do Sistema Maior anterior.');
+      const imported = backup.state;
+      const library = {};
+      if (imported.library.major && Object.keys(imported.library.major).length) library.major = imported.library.major;
+      if (imported.library.dominic && Object.keys(imported.library.dominic).length) library.dominic = imported.library.dominic;
+      if (imported.library.study?.length) {
+        const cards = new Map((memory.data.library.study || []).map(item => [item.id,item]));
+        imported.library.study.forEach(item => cards.set(item.id,item));
+        library.study = [...cards.values()].slice(0,200);
+      }
+      const placesKept = Boolean(imported.library.places?.length && memory.data.library.places?.length);
+      if (imported.library.places?.length && !placesKept) library.places = imported.library.places;
+      if (Object.keys(library).length || Object.keys(imported.reviews).length) save({library,reviews:imported.reviews});
+      for (let i = 0; i < imported.events.length; i += 250) save({events:imported.events.slice(i,i + 250)});
+      let textsImported = 0;
+      for (const [id, value] of Object.entries(imported.library.texts || {})) {
+        const activeBefore = Object.values(memory.data.library.texts || {}).filter(item => item.doc).length;
+        const existed = Boolean(memory.data.library.texts?.[id]?.doc);
+        save({textChange:{id,updated:value.updated,doc:value.doc}});
+        if (!value.doc || existed || activeBefore < 12) textsImported++;
+      }
+      if (imported.legacy && !memory.data.legacy) save({legacy:imported.legacy});
+      const notes = [];
+      if (backup.skipped) notes.push(backup.skipped + ' item(ns) inválido(s) ignorado(s)');
+      if (placesKept) notes.push('palácio atual preservado');
+      setMessage('feedback','Backup importado: ' + imported.events.length + ' sessão(ões), ' + textsImported + ' texto(s) do John Place' + (notes.length ? ' (' + notes.join('; ') + ')' : '') + '.');
     } catch (error) { setMessage('feedback',error.message,true); }
   }
 });
@@ -370,6 +405,10 @@ document.addEventListener('click', async event => {
     announce('Cartão removido.');
   }
   if (action === 'logout') await logout();
+  if (action === 'logout-discard') {
+    find('#modal')?.close();
+    await logout(true);
+  }
   if (action === 'retry') {
     if (memory.pending.length) await flush();
     else if (memory.user) await activate(memory.user,false);

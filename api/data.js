@@ -19,11 +19,23 @@ export function cleanChange(body) {
     if (t.doc!==null && (!doc || doc.updated!==t.updated)) return null;
     change.textChange={id:t.id,updated:t.updated,doc};
   }
-  if (isMap(body.event)) {
-    const {id, mode, correct, total, level, seconds, at} = body.event;
+  const cleanEvent = event => {
+    if (!isMap(event)) return null;
+    const {id, mode, correct, total, level, seconds, at} = event;
     if (!UUID.test(id) || !Object.hasOwn(MODES, mode) || !int(total, 1, 52)
       || !int(correct, 0, total) || !int(level, 1, 5) || !int(seconds, 0, 86400) || !int(at, 1, now + 300000)) return null;
-    change.event = {id, mode, correct, total, level, seconds, at};
+    return {id, mode, correct, total, level, seconds, at};
+  };
+  if (Object.hasOwn(body,'event')) {
+    const event = cleanEvent(body.event);
+    if (!event) return null;
+    change.event = event;
+  }
+  if (Object.hasOwn(body,'events')) {
+    if (!Array.isArray(body.events) || body.events.length > 250) return null;
+    const events = body.events.map(cleanEvent);
+    if (events.some(event => !event)) return null;
+    change.events = events;
   }
   if (isMap(body.library)) {
     const {major, dominic, places, study} = body.library;
@@ -49,6 +61,12 @@ export function cleanChange(body) {
       .filter(([key, r]) => /^(major|dominic|study):[a-z0-9-]{1,50}(:reverse)?$/i.test(key) && isMap(r)
         && int(r.box, 0, 5) && int(r.count, 0, 1e6) && int(r.at, 1, now + 300000) && int(r.due, 1, now + 400 * 86400000))
       .map(([key, {box, count, at, due}]) => [key, {box, count, at, due}]));
+  }
+  if (isMap(body.legacy)) {
+    const legacy = {};
+    if (int(body.legacy.totalSessions, 0, 1e6)) legacy.totalSessions = body.legacy.totalSessions;
+    if (int(body.legacy.bestSequenceLength, 0, 1e6)) legacy.bestSequenceLength = body.legacy.bestSequenceLength;
+    if (Object.keys(legacy).length) change.legacy = legacy;
   }
   if (typeof body.preferences?.offers === 'boolean') change.preferences = {offers: body.preferences.offers, updatedAt: now};
   return Object.keys(change).length ? change : null;

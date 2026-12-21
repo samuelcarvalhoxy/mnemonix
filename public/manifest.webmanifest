@@ -43,7 +43,7 @@
     {
       "name": "Dicionário",
       "short_name": "Dicionário",
-      "url": "/#table",
+      "url": "/#biblioteca/major",
       "icons": [
         {
           "src": "/icon-192.png",
@@ -54,7 +54,7 @@
     {
       "name": "Treinar flashcards",
       "short_name": "Flashcards",
-      "url": "/#flashcard-config",
+      "url": "/#treino/major",
       "icons": [
         {
           "src": "/icon-192.png",
@@ -65,7 +65,7 @@
     {
       "name": "Treinar sequências",
       "short_name": "Sequências",
-      "url": "/#seq-config",
+      "url": "/#treino/numbers",
       "icons": [
         {
           "src": "/icon-192.png",

@@ -275,8 +275,8 @@ export function account(data, user, sync, guestHasData) {
       <div class="actions">${button('Sair da conta','logout','btn ghost')}${button('Instalar aplicativo','install','btn ghost','plus')}</div>
       ${message(sync, false, 'account-sync')}${button('Sincronizar agora','retry','btn ghost','refresh')}
       ${guestHasData ? button('Importar treino de visitante','import-guest','btn ghost','plus') : ''}
-      <h3>Dados dos treinos</h3><p class="muted small">Exporte um arquivo de backup ou recupere uma exportação do Sistema Maior anterior.</p>
-      <div class="actions">${button('Exportar meus dados','export','btn ghost')}${button('Importar backup antigo','import-file','btn ghost')}<input id="import-file" type="file" accept="application/json,.json" hidden></div>${message()}</section>
+      <h3>Dados dos treinos</h3><p class="muted small">Exporte um arquivo de backup e recupere-o depois, incluindo textos do John Place. Backups antigos do Sistema Maior também são aceitos.</p>
+      <div class="actions">${button('Exportar meus dados','export','btn ghost')}${button('Importar backup','import-file','btn ghost')}<input id="import-file" type="file" accept="application/json,.json" hidden></div>${message()}</section>
       <section class="surface stack"><h2>Privacidade</h2>
         <form data-form="offers" class="fields">${offersOption(data.preferences.offers)}<div>${submit('Salvar preferência','check')}</div></form>
         <div class="actions">${button('Aviso de Privacidade','privacy','btn link')}${button('Termos de Uso','terms','btn link')}</div>
