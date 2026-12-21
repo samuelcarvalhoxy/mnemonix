@@ -28,3 +28,10 @@ Abra Treinos → John Place. O modo adaptativo utiliza blocos de até três trec
 ## Identidade e compatibilidade
 
 Marca pública: MnemolumeApp. Projeto Vercel e pacote npm: `mnemolumeapp`. URL canônica: `https://mnemolumeapp.vercel.app`. As variáveis `MNEMOLUME_*` têm prioridade, com fallback para `MNEMONIX_*`. O esquema SQL, as chaves de armazenamento local e o nome do cookie permanecem inalterados para manter compatibilidade com contas e dados. O armazenamento local e cookies são específicos de cada domínio: usuários que treinam como visitantes devem manter acesso ao endereço antigo para consultar seu progresso local.
+
+## Analytics e legal/suporte (pacote em preparação)
+
+- Analytics first-party mínimo fica **desligado por padrão**. Veja `ANALYTICS.md` para flag, HMAC, consentimento, retenção, consultas D1/D7 e rollback.
+- Rotas públicas preparadas: `#legal/termos`, `#legal/privacidade` e `#suporte`.
+- Contato temporário: `mnemolumeapp@gmail.com`.
+- Cancelamento/reembolso e identificação formal completa seguem como pendências explícitas antes de qualquer cobrança.

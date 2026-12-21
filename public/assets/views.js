@@ -1,5 +1,6 @@
 import {brand, icon, neon} from './art.js';
-import {LEGAL, TERMS_VERSION} from './legal.js';
+import {LEGAL, SUPPORT_EMAIL, TERMS_VERSION} from './legal.js';
+import {analyticsOptedIn} from './analytics.js';
 import {LEVELS, MODES, MAJOR, MAJOR_SOUNDS, DOMINIC_LETTERS, PAIRS, RANKS, SUITS, earnedXP, initials, levelFor, pairsFor, score, streak} from './training.js';
 
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -45,7 +46,7 @@ export function shell(view, current, user, sync) {
           </div>
         </header>
         <main id="content" tabindex="-1">${view}
-          <footer class="footer">${button('Termos de Uso','terms','btn link')}${button('Privacidade','privacy','btn link')}${button('Instalar aplicativo','install','btn link')}</footer>
+          <footer class="footer">${link('Termos de Uso','legal/termos','btn link')}${link('Privacidade','legal/privacidade','btn link')}${link('Suporte','suporte','btn link')}${button('Instalar aplicativo','install','btn link')}</footer>
         </main>
       </div>
       <nav class="mobile-nav" aria-label="Navegação principal">${nav(current, true)}</nav>
@@ -254,7 +255,7 @@ export function authScreen(view, info) {
     view === 'login' ? field('identifier','E-mail ou nome de usuário','text',`autocomplete="username" maxlength="254" value="${esc(info.email)}" required`) + password('password','Senha','current-password') + submit('Entrar','arrow') : '',
     view === 'signup' ? field('name','Seu nome','text','autocomplete="name" minlength="2" maxlength="80" required') + email + password('password','Senha (mínimo 8 caracteres)') + legalAcceptance() + offersOption(false) + submit('Criar conta','arrow') : '',
     view === 'forgot' ? email + submit('Enviar link','mail') : '',
-    view === 'verify' ? submit('Confirmar meu e-mail','check') : '',
+    view === 'verify' ? `<label class="check"><input type="checkbox" name="analyticsConsent"><span>Quero ativar o analytics opcional de funil, sem conteúdo de estudo. Posso desativar depois em Conta → Privacidade.</span></label>` + submit('Confirmar meu e-mail','check') : '',
     view === 'reset' ? password('password','Nova senha') + submit('Salvar nova senha','check') : '',
     view === 'accept' ? legalAcceptance() + submit('Aceitar e continuar','check') : ''
   ].join('');
@@ -265,7 +266,7 @@ export function authScreen(view, info) {
     <div class="auth-footer">${view === 'login' ? link('Esqueci minha senha','auth/forgot','btn link') + link('Criar conta','auth/signup','btn link')
       : view === 'confirm' ? link('Não chegou? Reenviar confirmação','auth/signup','btn link') + link('Voltar para entrar','auth/login','btn link')
       : view === 'accept' ? '' : link('Voltar para entrar','auth/login','btn link')}
-      ${view === 'accept' ? button('Treinar como visitante','logout','btn ghost') : link('Treinar como visitante','inicio','btn ghost')}</div>
+      ${view === 'accept' ? button('Treinar como visitante','logout','btn ghost') : link('Treinar como visitante','inicio','btn ghost')}${link('Termos','legal/termos','btn link')}${link('Privacidade','legal/privacidade','btn link')}${link('Suporte','suporte','btn link')}</div>
   </main></div><dialog id="modal" aria-labelledby="modal-title"></dialog>`;
 }
 
@@ -280,7 +281,8 @@ export function account(data, user, sync, guestHasData) {
       <div class="actions">${button('Exportar meus dados','export','btn ghost')}${button('Importar backup','import-file','btn ghost')}<input id="import-file" type="file" accept="application/json,.json" hidden></div>${message()}</section>
       <section class="surface stack"><h2>Privacidade</h2>
         <form data-form="offers" class="fields">${offersOption(data.preferences.offers)}<div>${submit('Salvar preferência','check')}</div></form>
-        <div class="actions">${button('Aviso de Privacidade','privacy','btn link')}${button('Termos de Uso','terms','btn link')}</div>
+        <form data-form="analytics" class="fields"><label class="check"><input type="checkbox" name="analytics"${analyticsOptedIn() ? ' checked' : ''}><span>Ativar analytics opcional de funil, sem conteúdo de estudo. Desligado por padrão; posso revogar a qualquer momento.</span></label><div>${submit('Salvar analytics','check')}</div></form>
+        <div class="actions">${link('Aviso de Privacidade','legal/privacidade','btn link')}${link('Termos de Uso','legal/termos','btn link')}${link('Suporte','suporte','btn link')}</div>
         <h3>Solicitar atendimento</h3><p class="muted small">Para acesso, correção ou exclusão, registre sua solicitação.</p>
         <form data-form="privacy" class="fields">${select('kind','Tipo de solicitação',[['access','Acesso aos dados'],['correction','Correção'],['deletion','Exclusão'],['other','Outros']])}
         ${textarea('details','Descreva sua solicitação','','maxlength="1000" required')}<div>${submit('Registrar solicitação','arrow')}</div></form>${message('',false,'privacy-feedback')}
@@ -291,6 +293,15 @@ export function account(data, user, sync, guestHasData) {
     </div>`;
 }
 
+export function legalPage(key) {
+  const info = LEGAL[key] || LEGAL.terms;
+  return `${heading(info.title, 'Versão ' + TERMS_VERSION + ' · Contato temporário: ' + SUPPORT_EMAIL, 'Legal')}
+    <section class="surface stack"><div class="legal-list">${info.sections.map(([title, body]) => `<p class="muted"><strong>${esc(title)}</strong><br>${esc(body)}</p>`).join('')}</div>
+    <div class="actions">${link('Termos de Uso','legal/termos','btn ghost')}${link('Privacidade','legal/privacidade','btn ghost')}${link('Suporte','suporte','btn ghost')}<a class="btn primary" href="mailto:${SUPPORT_EMAIL}">Escrever para o suporte</a></div></section>`;
+}
+export function supportPage() {
+  return legalPage('support');
+}
 export function legalDialog(key) {
   const info = LEGAL[key];
   return `<div class="stack"><h2 id="modal-title">${info.title}</h2><p class="muted small">Versão ${TERMS_VERSION}</p>

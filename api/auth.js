@@ -6,6 +6,7 @@ import {clearSession, createSession, currentUser, hash, publicUser, token, valid
 import {mailConfigured, sendAccountMail} from './_mail.js';
 import {TERMS_VERSION} from '../public/assets/legal.js';
 import {emptyProgress} from '../public/assets/training.js';
+import {recordServerEvent, setAnalyticsConsent} from './_analytics.js';
 
 const GENERIC = 'Se o endereço puder receber a mensagem, enviamos um link para continuar.';
 const EMAIL = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
@@ -57,6 +58,7 @@ async function signup(req, res, sql, body) {
     try {
       await sendAccountMail(email, 'verify', code);
       mailLog('accepted_by_provider', 'verify');
+      await recordServerEvent(sql, {name: 'signup_mail_accepted', aggregate: true});
     } catch (error) {
       mailLog('send_failed', 'verify', error);
       await sql`DELETE FROM mnemonix_pending_accounts WHERE token_hash=${fingerprint}`;
@@ -88,6 +90,8 @@ async function confirm(res, sql, body) {
     FROM account JOIN pending ON account.email=pending.email
   ) SELECT id FROM account`;
   if (!user) return fail(res, 400, 'Link inválido, expirado ou já utilizado. Tente entrar ou refazer o cadastro.');
+  const analyticsConsent = body.analyticsConsent === true && await setAnalyticsConsent(sql, user.id, true);
+  if (analyticsConsent) await recordServerEvent(sql, {name: 'email_verified', userId: user.id, consentAlreadyGranted: true});
   return json(res, 200, {message: 'E-mail confirmado. Você já pode entrar.'});
 }
 
@@ -103,6 +107,7 @@ async function login(req, res, sql, body) {
   const match = await bcrypt.compare(password, user?.password_hash || DUMMY_HASH);
   if (!user || !match) return fail(res, 401, 'E-mail ou senha inválidos. Confirme seu e-mail se o cadastro for recente.');
   if (!await createSession(res, user.id, user.password_hash)) return fail(res, 401, 'As credenciais mudaram. Entre novamente.');
+  await recordServerEvent(sql, {name: 'login_success', userId: user.id});
   return json(res, 200, {user: publicUser(user)});
 }
 
@@ -147,6 +152,7 @@ async function reset(res, sql, body) {
     DELETE FROM mnemonix_sessions WHERE user_id=(SELECT id FROM account)
   ) SELECT id FROM account`;
   if (!user) return fail(res, 400, 'Link inválido, expirado ou já utilizado.');
+  await recordServerEvent(sql, {name: 'password_reset_completed', userId: user.id});
   return json(res, 200, {message: 'Senha atualizada. Entre com sua nova senha.'});
 }
 

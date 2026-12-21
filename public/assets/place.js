@@ -71,7 +71,7 @@ export function mountPlace(root,context){
     try{
       if(form.dataset.placeForm==='new'){
         if(entries(get()).length>=12)throw Error('Você já tem 12 textos. Exclua um para adicionar outro.');
-        const doc=newDoc(values.title,values.source,values.mode);activeId=crypto.randomUUID();save(doc);show('Texto organizado. Comece pela leitura.',false,true);
+        const doc=newDoc(values.title,values.source,values.mode);activeId=crypto.randomUUID();save(doc);context.track?.('johnplace_started','john-place');show('Texto organizado. Comece pela leitura.',false,true);
       }else if(form.dataset.placeForm==='edit'){
         if(!editing)return;
         const current=get().library.texts?.[editing.id]?.doc;
@@ -97,7 +97,7 @@ export function mountPlace(root,context){
           pending={id:activeId,updated:doc.updated,answer:values.answer,result,diff:result.differences};
           show('',false,true);return;
         }
-        const {next}=submitRecall(doc,values.answer);save(next);
+        const {next}=submitRecall(doc,values.answer);save(next);context.track?.('johnplace_completed','john-place');
         const message=result.exact?(doc.phase===3?'Recuperação correta. Avance para a próxima etapa.':'Resposta correta. Agora com menos apoio.'):'Aprovado com '+percent(result.accuracy)+' de precisão (mínimo '+result.minimum+'%). Diferenças dentro da tolerância. Próxima fase liberada.';
         show(message,false,true);
       }
@@ -112,7 +112,7 @@ export function mountPlace(root,context){
         if(!pending||!doc||pending.id!==activeId||pending.updated!==doc.updated){pending=null;show('A etapa foi alterada. Faça uma nova tentativa.',true,true);return;}
         const decision=action==='accept-error'?'accept':action==='retry-error'?'retry':'review';
         const {next,result}=submitRecall(doc,pending.answer,Date.now(),decision);
-        pending=null;save(next);
+        pending=null;save(next);if(decision==='accept')context.track?.('johnplace_completed','john-place');
         show(decision==='accept'?'Erro aceito. Precisão medida: '+percent(result.accuracy)+'. Próxima fase liberada.':decision==='retry'?'Repita a mesma etapa sem voltar na leitura.':'Revise o trecho e tente novamente.',false,true);
         return;
       }
@@ -128,7 +128,7 @@ export function mountPlace(root,context){
         if((editing.title!==editing.originalTitle||editing.source!==editing.originalSource)&&!window.confirm('Descartar as alterações não salvas?'))return;
         activeId=editing.returnId;editing=null;show('',false,true);return;
       }
-      if(action==='open'){pending=null;activeId=control.dataset.id;show('',false,true);}
+      if(action==='open'){pending=null;activeId=control.dataset.id;context.track?.('johnplace_started','john-place');show('',false,true);}
       if(action==='back'){pending=null;activeId=null;show('',false,true);}
       if(!doc)return;
       if(action==='read'){save(advanceRead(doc));show('',false,true);root.querySelector('[name="answer"]')?.focus({preventScroll:true});}

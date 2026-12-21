@@ -4,6 +4,7 @@ import {bodyOf, clean, json, sameOrigin} from './_http.js';
 import {currentUser} from './_session.js';
 import {applyChange, fromLegacy} from '../public/assets/progress.js';
 import {emptyProgress, MODES, MAJOR} from '../public/assets/training.js';
+import {recordServerEvent} from './_analytics.js';
 
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const isMap = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -99,7 +100,12 @@ async function update(sql, userId, body, res) {
     ), operations AS (
       INSERT INTO mnemonix_training_writes(user_id,operation_id) SELECT user_id,${body.id} FROM updated
     ) SELECT state FROM updated`;
-    if (saved) return json(res, 200, {state: saved.state});
+    if (saved) {
+      await recordServerEvent(sql, {name: 'first_sync', userId});
+      const training = change.event || change.events?.[0];
+      if (training) await recordServerEvent(sql, {name: 'training_activity_day', userId, module: training.mode});
+      return json(res, 200, {state: saved.state});
+    }
   }
   return json(res, 409, {error: 'O progresso mudou em outro dispositivo. Tente sincronizar novamente.'});
 }
