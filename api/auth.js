@@ -13,6 +13,7 @@ const DUMMY_HASH = '$2b$12$1KTPRkz1W1u0lEtCqQ4UG.nh/k7BN.iz2sAkG1QM/nTxxr2S1npZS
 const newPassword = value => typeof value === 'string' && value.length >= 8 && Buffer.byteLength(value) <= 72;
 const fail = (res, status, error, code) => json(res, status, {error, code});
 const verifiedEmail = value => typeof value === 'string' && value.trim().length <= 254 && EMAIL.test(value.trim());
+const mailLog = (event, kind, error) => console.info('mnemolume.mail', event, kind, error ? (error.code || error.name || 'MAIL_ERROR') : '');
 
 async function permit(req, sql, key, kind) {
   const ip = String(req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
@@ -37,7 +38,10 @@ async function signup(req, res, sql, body) {
   const email = body.email.trim().toLowerCase();
   if (!await permit(req, sql, email, 'signup')) return fail(res, 429, 'Muitas solicitações. Tente novamente mais tarde.');
   const [existing] = await sql`SELECT password_hash FROM mnemonix_pending_accounts WHERE email=${email} AND expires_at>now()`;
-  if (existing && !await bcrypt.compare(body.password, existing.password_hash)) return json(res, 202, {message: GENERIC});
+  if (existing && !await bcrypt.compare(body.password, existing.password_hash)) {
+    mailLog('no_send_existing_pending', 'verify');
+    return json(res, 202, {message: GENERIC});
+  }
   const passwordHash = existing?.password_hash || await bcrypt.hash(body.password, 12);
   const code = token();
   const fingerprint = hash(code);
@@ -50,11 +54,16 @@ async function signup(req, res, sql, body) {
       (mnemonix_pending_accounts.password_hash=excluded.password_hash AND mnemonix_pending_accounts.expires_at <= now()+interval '59 minutes')
     RETURNING email`;
   if (pending) {
-    try { await sendAccountMail(email, 'verify', code); }
-    catch {
+    try {
+      await sendAccountMail(email, 'verify', code);
+      mailLog('accepted_by_provider', 'verify');
+    } catch (error) {
+      mailLog('send_failed', 'verify', error);
       await sql`DELETE FROM mnemonix_pending_accounts WHERE token_hash=${fingerprint}`;
       return fail(res, 502, 'O e-mail não pôde ser enviado agora. Tente novamente em instantes.');
     }
+  } else {
+    mailLog('no_send_existing_account_or_cooldown', 'verify');
   }
   return json(res, 202, {message: GENERIC});
 }
@@ -109,8 +118,15 @@ async function forgot(req, res, sql, body) {
     ON CONFLICT (user_id) DO UPDATE SET token_hash=excluded.token_hash,expires_at=excluded.expires_at
     WHERE mnemonix_password_links.expires_at <= now()+interval '29 minutes' RETURNING user_id`;
   if (link) {
-    try { await sendAccountMail(email, 'reset', code); }
-    catch { await sql`DELETE FROM mnemonix_password_links WHERE token_hash=${fingerprint}`; }
+    try {
+      await sendAccountMail(email, 'reset', code);
+      mailLog('accepted_by_provider', 'reset');
+    } catch (error) {
+      mailLog('send_failed', 'reset', error);
+      await sql`DELETE FROM mnemonix_password_links WHERE token_hash=${fingerprint}`;
+    }
+  } else {
+    mailLog('no_send_unknown_account_or_cooldown', 'reset');
   }
   return json(res, 202, {message: GENERIC});
 }

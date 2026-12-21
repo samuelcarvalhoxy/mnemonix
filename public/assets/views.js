@@ -242,7 +242,7 @@ export function authScreen(view, info) {
   const variants = {
     login: ['Entrar', 'Acesse seu progresso de qualquer dispositivo.', 'user'],
     signup: ['Criar sua conta', 'Salve seus treinos e acompanhe sua evolução.', 'plus'],
-    confirm: ['Confirme seu e-mail', 'Abra o link do MnemolumeApp enviado para sua caixa de entrada. Confira também a pasta de spam.', 'mail'],
+    confirm: ['Confirme seu e-mail', 'Abra o link do MnemolumeApp enviado para sua caixa de entrada e confira o spam. Para reenviar, use o mesmo e-mail e a mesma senha do cadastro.', 'mail'],
     verify: ['Validar e-mail', 'Confirme que este endereço pertence a você.', 'mail'],
     forgot: ['Recuperar senha', 'Informe o e-mail vinculado à sua conta.', 'lock'],
     reset: ['Criar nova senha', 'Escolha uma senha com pelo menos 8 caracteres.', 'lock'],
@@ -263,6 +263,7 @@ export function authScreen(view, info) {
     <h1>${title}</h1><p class="muted">${caption}</p>${message(availability, info.error, 'authfeedback')}
     ${relevant ? `<form class="fields" data-form="auth" data-view="${view}">${relevant}</form>` : ''}
     <div class="auth-footer">${view === 'login' ? link('Esqueci minha senha','auth/forgot','btn link') + link('Criar conta','auth/signup','btn link')
+      : view === 'confirm' ? link('Não chegou? Reenviar confirmação','auth/signup','btn link') + link('Voltar para entrar','auth/login','btn link')
       : view === 'accept' ? '' : link('Voltar para entrar','auth/login','btn link')}
       ${view === 'accept' ? button('Treinar como visitante','logout','btn ghost') : link('Treinar como visitante','inicio','btn ghost')}</div>
   </main></div><dialog id="modal" aria-labelledby="modal-title"></dialog>`;
