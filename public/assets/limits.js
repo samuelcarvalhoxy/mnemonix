@@ -94,3 +94,17 @@ export function checkQuota({plan, texts, change}) {
     ? {ok: false, code: 'quota_exceeded', reason, ...base, next}
     : {ok: true, ...base, next};
 }
+
+// Decisao de cota no servidor para um textChange (PV-12 passo b).
+// Mudanca antiga (updated menor que o gravado) e ignorada pelo
+// applyTextChange, entao nao pode virar 409: outro dispositivo ja venceu.
+// A disputa pela ultima vaga (C04/M070) se resolve porque quem chama
+// reavalia esta decisao a cada tentativa do CAS de versao.
+export function quotaDecision({entitlement, texts, change, now = Date.now()}) {
+  if (!change || !change.doc) return {ok: true};
+  const previous = texts?.[change.id];
+  if (previous && typeof change.updated === 'number' && previous.updated > change.updated) {
+    return {ok: true, stale: true};
+  }
+  return checkQuota({plan: effectivePlan(entitlement, now), texts, change});
+}

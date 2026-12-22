@@ -5,6 +5,7 @@ import {currentUser} from './_session.js';
 import {applyChange, fromLegacy} from '../public/assets/progress.js';
 import {emptyProgress, MODES, MAJOR} from '../public/assets/training.js';
 import {recordServerEvent} from './_analytics.js';
+import {quotaDecision} from '../public/assets/limits.js';
 
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const isMap = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -83,7 +84,8 @@ async function load(sql, userId) {
   return created;
 }
 
-async function update(sql, userId, body, res) {
+async function update(sql, user, body, res) {
+  const userId = user.id;
   if (!UUID.test(body.id)) return json(res, 400, {error: 'Alteração inválida.'});
   const change = cleanChange(body);
   if (!change) return json(res, 400, {error: 'Dados de progresso inválidos.'});
@@ -91,6 +93,11 @@ async function update(sql, userId, body, res) {
     const [previous] = await sql`SELECT 1 FROM mnemonix_training_writes WHERE user_id=${userId} AND operation_id=${body.id}`;
     const data = await load(sql, userId);
     if (previous) return json(res, 200, {state: data.state});
+    const quota = quotaDecision({entitlement: user, texts: data.state?.library?.texts, change: change.textChange});
+    if (!quota.ok) return json(res, 409, {
+      error: 'Limite do plano atingido. Seu rascunho foi preservado neste dispositivo.',
+      code: quota.code, reason: quota.reason, plan: quota.plan, limits: {...quota.limits}, usage: quota.usage
+    });
     const state = applyChange(data.state, change);
     const [saved] = await sql`WITH updated AS (
       UPDATE mnemonix_training SET state=${JSON.stringify(state)}::jsonb,version=version+1
@@ -135,7 +142,7 @@ export default async function handler(req, res) {
       return record ? json(res, 201, {message: 'Solicitação registrada.', id: record.id})
         : json(res, 429, {error: 'Uma solicitação foi registrada recentemente. Aguarde antes de enviar outra.'});
     }
-    return await update(sql, user.id, body, res);
+    return await update(sql, user, body, res);
   } catch (error) {
     console.error('mnemonix.data', error.code || error.name);
     return json(res, 503, {error: 'A sincronização está indisponível. Tente novamente.'});

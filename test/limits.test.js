@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PLANS, checkQuota, countWords, effectivePlan, planLimits, stackPeriodEnd, usageOf} from '../public/assets/limits.js';
+import {PLANS, checkQuota, countWords, effectivePlan, planLimits, quotaDecision, stackPeriodEnd, usageOf} from '../public/assets/limits.js';
 
 const now = 1_800_000_000_000;
 const day = 86400000;
@@ -84,4 +84,44 @@ test('editar dentro da cota usa o total resultante, nao soma duplicada', () => {
   assert.equal(checkQuota({plan: 'free', texts, change: change('b', 200)}).ok, true, 'total resultante 400');
   const over = checkQuota({plan: 'free', texts: library(text('a', 200), text('b', 199)), change: change('b', 201)});
   assert.equal(over.ok, false);
+});
+
+// PV-12 passo (b): decisao do servidor, regressoes C03/C04 de M070.
+const premium = {plan: 'premium', period_end: new Date(now + day).toISOString()};
+const dated = (id, words, updated = now) => ({id, updated, doc: {source: Array(words).fill('palavra').join(' ')}});
+
+test('C03: 13o texto Premium e rejeitado, nao descartado em silencio', () => {
+  const texts = library(...Array.from({length: 12}, (_, i) => text('t' + i, 10)));
+  const decision = quotaDecision({entitlement: premium, texts, change: dated('novo', 10), now});
+  assert.equal(decision.ok, false);
+  assert.equal(decision.code, 'quota_exceeded');
+  assert.equal(decision.reason, 'text_count');
+});
+
+test('C04: ultima vaga do Gratis aceita um e rejeita o seguinte', () => {
+  const texts = library(text('a', 100));
+  assert.equal(quotaDecision({entitlement: null, texts, change: dated('b', 100), now}).ok, true);
+  const full = library(text('a', 100), text('b', 100));
+  const decision = quotaDecision({entitlement: null, texts: full, change: dated('c', 1), now});
+  assert.equal(decision.ok, false);
+  assert.equal(decision.reason, 'text_count');
+});
+
+test('servidor: sem entitlement e Gratis; vencido volta a Gratis sem apagar', () => {
+  const texts = library(text('a', 150), text('b', 150), text('c', 150));
+  const expired = {plan: 'premium', period_end: new Date(now - day).toISOString()};
+  // reduzir texto existente acima da cota continua permitido (downgrade sem perda)
+  assert.equal(quotaDecision({entitlement: expired, texts, change: dated('a', 100), now}).ok, true);
+  // aumentar alem da cota gratuita e rejeitado com motivo explicito
+  const decision = quotaDecision({entitlement: expired, texts, change: dated('a', 201), now});
+  assert.equal(decision.ok, false);
+  assert.equal(decision.plan, 'free');
+});
+
+test('servidor: mudanca antiga de outro dispositivo nao vira 409', () => {
+  const texts = library(text('a', 100), text('b', 100));
+  const stale = dated('a', 500, now - 1000);
+  assert.deepEqual(quotaDecision({entitlement: null, texts, change: stale, now}), {ok: true, stale: true});
+  assert.equal(quotaDecision({entitlement: null, texts, change: {id: 'a', updated: now, doc: null}, now}).ok, true);
+  assert.equal(quotaDecision({entitlement: null, texts, change: undefined, now}).ok, true);
 });

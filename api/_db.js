@@ -54,6 +54,12 @@ export const schema = [
     user_id uuid NOT NULL REFERENCES mnemonix_users(id) ON DELETE CASCADE,
     operation_id uuid NOT NULL, PRIMARY KEY(user_id, operation_id)
   )`,
+  `CREATE TABLE IF NOT EXISTS mnemonix_entitlements (
+    user_id uuid PRIMARY KEY REFERENCES mnemonix_users(id) ON DELETE CASCADE,
+    plan text NOT NULL DEFAULT 'free' CHECK(plan IN ('free','premium')),
+    period_end timestamptz, source text,
+    created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
   `CREATE TABLE IF NOT EXISTS mnemonix_privacy_requests (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL REFERENCES mnemonix_users(id) ON DELETE CASCADE,
     kind text NOT NULL CHECK(kind IN ('access','correction','deletion','other')), details text NOT NULL,
