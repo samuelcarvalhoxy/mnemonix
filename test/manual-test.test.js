@@ -58,7 +58,10 @@ test('manual_test: upsert nao sobrescreve periodo pago ativo', () => {
   assert.match(statement.text, /source = 'manual_test'/);
   assert.match(statement.text, /WHERE mnemonix_entitlements\.source = 'manual_test'/);
   assert.match(statement.text, /period_end <= now\(\)/);
-  assert.deepEqual(statement.params, [userId, new Date(now + 30 * day).toISOString()]);
+  assert.deepEqual(statement.params, [userId, new Date(now + 30 * day).toISOString(), 30]);
+  assert.match(statement.text, /GREATEST\(now\(\), COALESCE\(mnemonix_entitlements\.period_end, now\(\)\)\)/);
+  assert.match(statement.text, /\$3::int \* interval '1 day'/, 'renovar empilha dias, nao so estende ate now+days');
+  assert.match(statement.text, /auth_version = mnemonix_entitlements\.auth_version \+ 1/);
 });
 
 test('manual_test: run devolve granted conforme a trava do banco', async () => {
@@ -78,6 +81,7 @@ test('manual_test: run devolve granted conforme a trava do banco', async () => {
 test('manual_test: revogacao so toca concessao manual_test', async () => {
   const statement = manualTestRevokeStatement({env: qaEnv, userId});
   assert.match(statement.text, /WHERE user_id = \$1 AND source = 'manual_test'/);
+  assert.match(statement.text, /auth_version = auth_version \+ 1/, 'revogar incrementa auth_version (B12/B13)');
   assert.deepEqual(statement.params, [userId]);
   assert.throws(
     () => manualTestRevokeStatement({env: {VERCEL_ENV: 'production', MNEMOLUME_MANUAL_TEST: '1'}, userId}),

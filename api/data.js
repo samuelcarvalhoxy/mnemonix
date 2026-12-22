@@ -5,7 +5,8 @@ import {currentUser} from './_session.js';
 import {applyChange, fromLegacy} from '../public/assets/progress.js';
 import {emptyProgress, MODES, MAJOR} from '../public/assets/training.js';
 import {recordServerEvent} from './_analytics.js';
-import {quotaDecision} from '../public/assets/limits.js';
+import {checkQuota, quotaDecision} from '../public/assets/limits.js';
+import {trainingWriteStatement} from './_entitlement.js';
 
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const isMap = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -93,20 +94,23 @@ async function update(sql, user, body, res) {
     const [previous] = await sql`SELECT 1 FROM mnemonix_training_writes WHERE user_id=${userId} AND operation_id=${body.id}`;
     const data = await load(sql, userId);
     if (previous) return json(res, 200, {state: data.state});
-    const quota = quotaDecision({entitlement: user, texts: data.state?.library?.texts, change: change.textChange});
+    // B12/B13: reler o entitlement a cada tentativa (nunca o snapshot da
+    // sessao) e serializar a escrita com transicoes via guarda atomica.
+    const [entitlement] = await sql`SELECT plan,period_end,auth_version FROM mnemonix_entitlements WHERE user_id=${userId}`;
+    const quota = quotaDecision({entitlement: entitlement ?? null, texts: data.state?.library?.texts, change: change.textChange});
     if (!quota.ok) return json(res, 409, {
       error: 'Limite do plano atingido. Seu rascunho foi preservado neste dispositivo.',
       code: quota.code, reason: quota.reason, plan: quota.plan, limits: {...quota.limits}, usage: quota.usage
     });
     const state = applyChange(data.state, change);
-    const [saved] = await sql`WITH updated AS (
-      UPDATE mnemonix_training SET state=${JSON.stringify(state)}::jsonb,version=version+1
-      WHERE user_id=${userId} AND version=${data.version} AND NOT EXISTS
-        (SELECT 1 FROM mnemonix_training_writes WHERE user_id=${userId} AND operation_id=${body.id})
-      RETURNING user_id,state
-    ), operations AS (
-      INSERT INTO mnemonix_training_writes(user_id,operation_id) SELECT user_id,${body.id} FROM updated
-    ) SELECT state FROM updated`;
+    const guardNeeded = Boolean(change.textChange?.doc) && !quota.stale;
+    const reliedPremium = guardNeeded
+      && !checkQuota({plan: 'free', texts: data.state?.library?.texts, change: change.textChange}).ok;
+    const statement = trainingWriteStatement({
+      userId, operationId: body.id, version: data.version, state,
+      entitlement: guardNeeded ? (entitlement ?? null) : undefined, reliedPremium
+    });
+    const [saved] = await sql.query(statement.text, statement.params);
     if (saved) {
       await recordServerEvent(sql, {name: 'first_sync', userId});
       const training = change.event || change.events?.[0];

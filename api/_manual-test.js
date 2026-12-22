@@ -44,27 +44,31 @@ export function manualTestGrant({env, userId, days = 30, now = Date.now(), confi
     userId,
     plan: 'premium',
     source: 'manual_test',
+    days,
     periodEnd: new Date(now + days * DAY).toISOString()
   });
 }
 
 // Upsert com trava: se ja existe periodo pago ativo de outra fonte, nada muda
-// e nenhuma linha volta (granted=false). Renovar manual_test empilha a partir
-// do fim vigente, como o Pix avulso (M068).
+// e nenhuma linha volta (granted=false). Renovar manual_test empilha os dias
+// a partir de max(agora, fim vigente), como o Pix avulso (M068). Toda
+// transicao incrementa auth_version (guarda B12/B13 em api/_entitlement.js).
 export function manualTestGrantStatement(grant) {
   return {
-    text: `INSERT INTO mnemonix_entitlements (user_id, plan, period_end, source)
-      VALUES ($1, 'premium', $2::timestamptz, 'manual_test')
+    text: `INSERT INTO mnemonix_entitlements (user_id, plan, period_end, source, auth_version)
+      VALUES ($1, 'premium', $2::timestamptz, 'manual_test', 1)
       ON CONFLICT (user_id) DO UPDATE
         SET plan = 'premium',
-            period_end = GREATEST(COALESCE(mnemonix_entitlements.period_end, EXCLUDED.period_end), EXCLUDED.period_end),
+            period_end = GREATEST(now(), COALESCE(mnemonix_entitlements.period_end, now()))
+              + ($3::int * interval '1 day'),
             source = 'manual_test',
+            auth_version = mnemonix_entitlements.auth_version + 1,
             updated_at = now()
         WHERE mnemonix_entitlements.source = 'manual_test'
            OR mnemonix_entitlements.period_end IS NULL
            OR mnemonix_entitlements.period_end <= now()
       RETURNING user_id, plan, period_end, source`,
-    params: [grant.userId, grant.periodEnd]
+    params: [grant.userId, grant.periodEnd, grant.days]
   };
 }
 
@@ -75,7 +79,8 @@ export function manualTestRevokeStatement({env, userId} = {}) {
   assertUserId(userId);
   return {
     text: `UPDATE mnemonix_entitlements
-      SET plan = 'free', period_end = NULL, updated_at = now()
+      SET plan = 'free', period_end = NULL,
+          auth_version = auth_version + 1, updated_at = now()
       WHERE user_id = $1 AND source = 'manual_test'
       RETURNING user_id, plan, period_end, source`,
     params: [userId]
