@@ -2,7 +2,7 @@ import {mountInstall} from './install.js';
 import {placeView, mountPlace, unmountPlaceVoice} from './place.js';
 import {drawOrbit} from './art.js';
 import {account, authScreen, catalog, dashboard, detail, genericDialog, legalDialog, legalPage, library, progress, running, shell, supportPage} from './views.js';
-import {setAnalyticsOptIn, trackAnalytics} from './analytics.js';
+import {initAnalytics, setAnalyticsOptIn, trackAnalytics} from './analytics.js';
 import {TERMS_VERSION} from './legal.js';
 import {MODES, SUITS, day, emptyProgress, levelFor, makeRound, normalize, reviewResult} from './training.js';
 import {applyChange, clearAccountLocal, getAccountCopy, getPending, loadGuest, parseBackup, putAccountCopy, putPending, request, saveGuest} from './progress.js';
@@ -213,10 +213,10 @@ async function handleAuth(form, values) {
   const action = form.dataset.view;
   const [,, token] = parts();
   const payload = {...values, terms:values.terms === 'on', offers:values.offers === 'on', analyticsConsent:values.analyticsConsent === 'on', termsVersion:TERMS_VERSION, token};
-  if (action === 'verify' && payload.analyticsConsent) setAnalyticsOptIn(true);
   if (values.email) memory.authEmail = values.email;
   if (values.identifier && values.identifier.includes('@')) memory.authEmail = values.identifier;
   const result = await request('auth', {...payload, action});
+  if (action === 'verify' && payload.analyticsConsent) setAnalyticsOptIn(true);
   showUserMessage(result.message || '');
   if (result.user) {
     memory.run = null;
@@ -292,9 +292,14 @@ document.addEventListener('submit', async event => {
     if (key === 'offers') save({preferences:{offers:values.offers === 'on'}});
     if (key === 'analytics') {
       const enabled = values.analytics === 'on';
-      setAnalyticsOptIn(enabled);
       const result = await request('analytics',{action:'consent',enabled});
-      if (result.enabled === false) setMessage(feedback,'Analytics ainda desligado no servidor; preferência local guardada.');
+      if (result.enabled === false) {
+        setAnalyticsOptIn(false);
+        setMessage(feedback,'Analytics desligado no servidor; nenhuma preferência foi ativada.',true);
+      } else {
+        setAnalyticsOptIn(enabled);
+        setMessage(feedback,'Preferência atualizada.');
+      }
     }
     if (key === 'privacy') {
       const result = await request('data',{action:'privacy',...values});
@@ -307,7 +312,7 @@ document.addEventListener('submit', async event => {
       setMessage(feedback,result.message);
     }
     if (['major','dominic','study','places'].includes(key)) setMessage(feedback,'Guardado.');
-    if (key === 'offers' || key === 'analytics') setMessage(feedback,'Preferência atualizada.');
+    if (key === 'offers') setMessage(feedback,'Preferência atualizada.');
   } catch (error) {
     if (key === 'auth') showUserMessage(error.message,true);
     else setMessage(feedback,error.message,true);
@@ -468,8 +473,12 @@ window.addEventListener('hashchange', () => {
   render(true);
 });
 lastPath = location.hash;
-trackAnalytics('page_view',{route:Object.hasOwn(titles,parts()[0]) ? parts()[0] : 'inicio'});
 render();
+void initAnalytics().then(enabled => {
+  if (!enabled) return;
+  trackAnalytics('page_view',{route:Object.hasOwn(titles,parts()[0]) ? parts()[0] : 'inicio'});
+  if (!find('form:focus-within') && !find('dialog[open]')) render(false);
+});
 request('auth').then(result => {
   memory.registration = result.registration;
   if (result.user) void activate(result.user);

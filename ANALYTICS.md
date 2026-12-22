@@ -12,6 +12,8 @@ Sem as três variáveis abaixo, o servidor não cria tabelas de analytics, não 
 
 Além da flag do servidor, eventos vinculados à conta exigem opt-in específico do usuário. O opt-in de ofertas não autoriza analytics.
 
+Com a flag desligada (ou status desconhecido/falha ao consultar `GET /api/analytics`), a interface é inerte: nenhum checkbox/formulário de analytics é exibido, nenhum opt-in local é gravado e nenhum evento é enfileirado ou enviado. A UI só aparece depois que o servidor confirma `enabled: true`.
+
 ## Eventos e semântica
 
 - `signup_mail_accepted`: pendente persistido e e-mail aceito pelo provedor. É contagem agregada de envios aceitos, não de pessoas; HTTP 202 genérico, conta existente, cooldown e pendente incompatível não contam.
