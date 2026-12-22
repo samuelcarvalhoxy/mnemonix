@@ -125,3 +125,11 @@ test('servidor: mudanca antiga de outro dispositivo nao vira 409', () => {
   assert.equal(quotaDecision({entitlement: null, texts, change: {id: 'a', updated: now, doc: null}, now}).ok, true);
   assert.equal(quotaDecision({entitlement: null, texts, change: undefined, now}).ok, true);
 });
+
+test('QA M074: fallback estrito, datas normalizadas e fontes em lista', () => {
+  assert.equal(planLimits('constructor'), PLANS.free);
+  assert.equal(checkQuota({plan: 'constructor', texts: library(), change: change('a', 201)}).ok, false);
+  assert.equal(stackPeriodEnd(new Date(now + 10 * day), now), now + 40 * day);
+  assert.equal(stackPeriodEnd(new Date(now + 10 * day).toISOString(), now), now + 40 * day);
+  assert.equal(usageOf(['uma duas três', 'quatro cinco']).totalWords, 5);
+});

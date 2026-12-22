@@ -13,7 +13,7 @@ export const PREMIUM_PERIOD_DAYS = 30;
 const DAY_MS = 86400000;
 
 export function planLimits(plan) {
-  return PLANS[plan] || PLANS.free;
+  return plan === 'premium' ? PLANS.premium : PLANS.free;
 }
 
 // Plano efetivo a partir do entitlement gravado no servidor.
@@ -32,7 +32,10 @@ export function effectivePlan(entitlement, now = Date.now()) {
 // max(agora, fim do periodo atual); renovar antes de vencer nao perde dias.
 // So deve ser chamado apos confirmacao validada (webhook/reconciliacao).
 export function stackPeriodEnd(currentEnd, now = Date.now(), days = PREMIUM_PERIOD_DAYS) {
-  const current = typeof currentEnd === 'number' && Number.isFinite(currentEnd) ? currentEnd : 0;
+  const parsed = currentEnd instanceof Date ? currentEnd.getTime()
+    : typeof currentEnd === 'string' ? Date.parse(currentEnd)
+    : currentEnd;
+  const current = typeof parsed === 'number' && Number.isFinite(parsed) ? parsed : 0;
   return Math.max(now, current) + days * DAY_MS;
 }
 
@@ -44,7 +47,7 @@ export function countWords(source) {
   return found ? found.length : 0;
 }
 
-const sourceOf = entry => entry?.doc?.source ?? entry?.source ?? '';
+const sourceOf = entry => typeof entry === 'string' ? entry : entry?.doc?.source ?? entry?.source ?? '';
 
 // Uso atual da biblioteca: textos ativos (doc presente) e palavras.
 // Aceita o mapa library.texts ({id: {updated, doc}}) ou lista de docs/fontes.

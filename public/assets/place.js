@@ -1,6 +1,7 @@
 import {makePlan,targetFor,newDoc,editDoc,advanceRead,submitRecall,beginReview,maskText,assessRecall,maxErrorFor,configureTolerance,evaluationModeFor} from './place-engine.js';
 import {esc} from './views.js';
 import {voiceMarkup,mountVoice} from './place-voice.js';
+import {checkQuota, planLimits} from './limits.js';
 const date = value => new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(value);
 const btn = (label,action,primary=false,extra='') => '<button class="btn '+(primary?'primary':'ghost')+'" type="button" data-place-action="'+action+'" '+extra+'>'+esc(label)+'</button>';
 const progress = (value,max,label) => '<progress class="place-progress" value="'+value+'" max="'+max+'" aria-label="'+esc(label)+'"></progress>';
@@ -23,6 +24,15 @@ export function mountPlace(root,context){
   const get=()=>context.getData();
   const item=()=>get().library.texts?.[activeId]?.doc;
   const save=(doc,id=activeId)=>context.save({textChange:{id,updated:doc?.updated??Date.now(),doc}});
+  const limits=()=>context.limits||planLimits(context.plan);
+  const planName=()=>limits().id==='premium'?'Premium':'Grátis';
+  const quotaMessage=result=>{
+    const l=result.limits;
+    if(result.reason==='text_count')return 'Limite do plano '+planName()+': até '+l.maxTexts+' textos. Exclua um texto para adicionar outro; seu rascunho continua neste formulário.';
+    if(result.reason==='words_per_text')return 'Limite do plano '+planName()+': até '+l.maxWordsPerText.toLocaleString('pt-BR')+' palavras por texto. Reduza o texto; seu rascunho continua neste formulário.';
+    return 'Limite do plano '+planName()+': até '+l.maxTotalWords.toLocaleString('pt-BR')+' palavras no total. Reduza este ou outro texto; seu rascunho continua neste formulário.';
+  };
+  const assertQuota=(id,doc)=>{const result=checkQuota({plan:limits().id,texts:get().library.texts||{},change:{id,doc}});if(!result.ok)throw Error(quotaMessage(result));};
   const header='<div class="intro"><p class="eyebrow">MEMORIZAÇÃO TEXTUAL</p><h1>John Place</h1><p>Aprenda palavra por palavra, no seu ritmo. O treinador decide a próxima etapa.</p></div>';
   function show(message='',bad=false,focus=false){
     unmountPlaceVoice();
@@ -32,10 +42,10 @@ export function mountPlace(root,context){
     if(!doc&&!editing)activeId=null;
     const status='<p id="place-feedback" class="message'+(bad?' error':'')+'" role="status">'+esc(message)+'</p>';
     if(editing){
-      root.innerHTML='<div class="back">'+btn('Cancelar edição','cancel-edit')+'</div><div class="intro"><p class="eyebrow">JOHN PLACE · EDITAR</p><h1 tabindex="-1" id="place-stage">Editar texto</h1><p>Corrija palavras, frases ou o título sem precisar excluir o seu texto.</p></div><section class="surface stack place-editor"><form data-place-form="edit" class="fields"><label class="field"><span>Título</span><input class="input" name="title" maxlength="80" value="'+esc(editing.title)+'"></label><label class="field"><span>Texto original</span><textarea name="source" rows="12" maxlength="12000" required>'+esc(editing.source)+'</textarea></label><p class="muted small">Até 1.500 palavras e 12.000 caracteres. O método permanece o mesmo. Etapas concluídas que continuarem válidas serão mantidas; alterações no conteúdo podem exigir novas etapas e um novo teste integral.</p><div class="actions"><button type="submit" class="btn primary">Salvar alterações</button>'+btn('Cancelar','cancel-edit')+'</div>'+status+'</form></section>';
+      root.innerHTML='<div class="back">'+btn('Cancelar edição','cancel-edit')+'</div><div class="intro"><p class="eyebrow">JOHN PLACE · EDITAR</p><h1 tabindex="-1" id="place-stage">Editar texto</h1><p>Corrija palavras, frases ou o título sem precisar excluir o seu texto.</p></div><section class="surface stack place-editor"><form data-place-form="edit" class="fields"><label class="field"><span>Título</span><input class="input" name="title" maxlength="80" value="'+esc(editing.title)+'"></label><label class="field"><span>Texto original</span><textarea name="source" rows="12" maxlength="12000" required>'+esc(editing.source)+'</textarea></label><p class="muted small">Até '+limits().maxWordsPerText.toLocaleString('pt-BR')+' palavras no plano '+planName()+' e 12.000 caracteres. O método permanece o mesmo. Etapas concluídas que continuarem válidas serão mantidas; alterações no conteúdo podem exigir novas etapas e um novo teste integral.</p><div class="actions"><button type="submit" class="btn primary">Salvar alterações</button>'+btn('Cancelar','cancel-edit')+'</div>'+status+'</form></section>';
     }else if(!doc){
       const docs=entries(get());
-      root.innerHTML=header+'<div class="split"><section class="surface stack"><h2>Novo texto</h2><p class="muted small">Até 1.500 palavras e 12.000 caracteres. Seu texto será guardado '+(context.identity==='guest'?'neste navegador.':'na sua conta e neste navegador.')+' Evite dados pessoais ou confidenciais.</p><form data-place-form="new" class="fields"><label class="field"><span>Título</span><input class="input" name="title" maxlength="80" placeholder="Ex.: Discurso"></label><label class="field"><span>Texto original</span><textarea name="source" rows="8" maxlength="12000" required placeholder="Cole o conteúdo aqui..."></textarea></label><label class="field"><span>Método</span><select name="mode"><option value="adaptive">Adaptativo · recomendado</option><option value="classic">Clássico · cumulativo</option></select></label><p class="muted small">Adaptativo: blocos, lacunas, iniciais e recuperação livre. Clássico: acumula as frases sem pistas. Ambos treinam a reprodução integral sem consulta. A tolerância inicial é de 5% de erro e pode ser ajustada a qualquer momento.</p><button type="submit" class="btn primary" '+(docs.length>=12?'disabled':'')+'>Processar e começar</button>'+status+'</form></section><section class="surface stack"><h2>Meus textos <span class="tag">'+docs.length+'/12</span></h2>'+(docs.length?docs.map(([id,{doc:d}])=>{const p=makePlan(d.source,d.mode),done=d.cursor===p.steps.length;return '<article class="place-list-item"><div class="stack"><h3>'+esc(d.title)+'</h3><p class="muted small">'+p.count+' palavras · '+modeName(d)+' · '+(done?'Teste integral concluído':d.cursor+' de '+p.steps.length+' etapas')+'</p>'+progress(d.cursor,p.steps.length,'Etapas concluídas')+(d.due!==null?'<p class="small muted">Revisão: '+(d.due<=Date.now()?'disponível agora':date(d.due))+'</p>':'')+'</div><div class="actions">'+btn('Abrir','open',true,'data-id="'+esc(id)+'"')+btn('Editar texto','edit',false,'data-id="'+esc(id)+'"')+'</div></article>';}).join(''):'<p class="muted">Nenhum texto ainda. Cole um conteúdo para começar.</p>')+'</section></div>';
+      root.innerHTML=header+'<div class="split"><section class="surface stack"><h2>Novo texto</h2><p class="muted small">Plano '+planName()+': até '+limits().maxTexts+' textos, '+limits().maxWordsPerText.toLocaleString('pt-BR')+' palavras por texto e '+limits().maxTotalWords.toLocaleString('pt-BR')+' no total. Seu texto será guardado '+(context.identity==='guest'?'neste navegador.':'na sua conta e neste navegador.')+' Evite dados pessoais ou confidenciais.</p><form data-place-form="new" class="fields"><label class="field"><span>Título</span><input class="input" name="title" maxlength="80" placeholder="Ex.: Discurso"></label><label class="field"><span>Texto original</span><textarea name="source" rows="8" maxlength="12000" required placeholder="Cole o conteúdo aqui..."></textarea></label><label class="field"><span>Método</span><select name="mode"><option value="adaptive">Adaptativo · recomendado</option><option value="classic">Clássico · cumulativo</option></select></label><p class="muted small">Adaptativo: blocos, lacunas, iniciais e recuperação livre. Clássico: acumula as frases sem pistas. Ambos treinam a reprodução integral sem consulta. A tolerância inicial é de 5% de erro e pode ser ajustada a qualquer momento.</p><button type="submit" class="btn primary" '+(docs.length>=limits().maxTexts?'disabled':'')+'>Processar e começar</button>'+status+'</form></section><section class="surface stack"><h2>Meus textos <span class="tag">'+docs.length+'/'+limits().maxTexts+'</span></h2>'+(docs.length?docs.map(([id,{doc:d}])=>{const p=makePlan(d.source,d.mode),done=d.cursor===p.steps.length;return '<article class="place-list-item"><div class="stack"><h3>'+esc(d.title)+'</h3><p class="muted small">'+p.count+' palavras · '+modeName(d)+' · '+(done?'Teste integral concluído':d.cursor+' de '+p.steps.length+' etapas')+'</p>'+progress(d.cursor,p.steps.length,'Etapas concluídas')+(d.due!==null?'<p class="small muted">Revisão: '+(d.due<=Date.now()?'disponível agora':date(d.due))+'</p>':'')+'</div><div class="actions">'+btn('Abrir','open',true,'data-id="'+esc(id)+'"')+btn('Editar texto','edit',false,'data-id="'+esc(id)+'"')+'</div></article>';}).join(''):'<p class="muted">Nenhum texto ainda. Cole um conteúdo para começar.</p>')+'</section></div>';
     } else {
       const p=makePlan(doc.source,doc.mode),target=targetFor(doc,p),done=!target;
       const overview='<div class="place-overview"><span class="tag">'+esc(modeName(doc))+'</span><span class="tag">'+p.count+' palavras</span><span class="tag">'+p.units.length+' trechos</span><span class="tag">Tolerância: '+maxErrorFor(doc)+'%</span></div>';
@@ -70,8 +80,7 @@ export function mountPlace(root,context){
     const values=Object.fromEntries(new FormData(form));
     try{
       if(form.dataset.placeForm==='new'){
-        if(entries(get()).length>=12)throw Error('Você já tem 12 textos. Exclua um para adicionar outro.');
-        const doc=newDoc(values.title,values.source,values.mode);activeId=crypto.randomUUID();save(doc);context.track?.('johnplace_started','john-place');show('Texto organizado. Comece pela leitura.',false,true);
+        const doc=newDoc(values.title,values.source,values.mode);const id=crypto.randomUUID();assertQuota(id,doc);activeId=id;save(doc);context.track?.('johnplace_started','john-place');show('Texto organizado. Comece pela leitura.',false,true);
       }else if(form.dataset.placeForm==='edit'){
         if(!editing)return;
         const current=get().library.texts?.[editing.id]?.doc;
@@ -80,7 +89,7 @@ export function mountPlace(root,context){
         const lost=current.cursor-next.cursor;
         const invalidated=next.due!==current.due||next.reviewLevel!==current.reviewLevel;
         if((lost>0||invalidated)&&!window.confirm('Esta edição exige revisar o percurso. '+Math.max(0,lost)+' etapa(s) anteriormente concluída(s) serão refeitas'+(invalidated?' e as revisões agendadas serão reiniciadas':'')+'. Salvar mesmo assim?'))return;
-        activeId=editing.id;save(next);editing=null;
+        assertQuota(editing.id,next);activeId=editing.id;save(next);editing=null;
         show(lost>0||invalidated?'Texto atualizado. As etapas iniciais ainda válidas foram mantidas. Retome o treino para validar a nova versão.':'Texto atualizado. Continue seu treino.',false,true);
       }else if(form.dataset.placeForm==='tolerance'){
         const doc=item();if(!doc||pending)return;

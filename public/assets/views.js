@@ -1,6 +1,7 @@
 import {brand, icon, neon} from './art.js';
 import {LEGAL, SUPPORT_EMAIL, TERMS_VERSION} from './legal.js';
 import {analyticsAvailable, analyticsOptedIn} from './analytics.js';
+import {planLimits, usageOf} from './limits.js';
 import {LEVELS, MODES, MAJOR, MAJOR_SOUNDS, DOMINIC_LETTERS, PAIRS, RANKS, SUITS, earnedXP, initials, levelFor, pairsFor, score, streak} from './training.js';
 
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -271,10 +272,15 @@ export function authScreen(view, info) {
 }
 
 export function account(data, user, sync, guestHasData) {
+  const limits = user.limits || planLimits(user.plan);
+  const usage = usageOf(data.library.texts || {});
+  const planName = limits.id === 'premium' ? 'Premium' : 'Grátis';
+  const period = limits.id === 'premium' && user.periodEnd ? ' · válido até ' + new Intl.DateTimeFormat('pt-BR',{dateStyle:'short'}).format(new Date(user.periodEnd)) : '';
   return `${heading('Minha conta','Gerencie seus dados, preferências e progresso.')}
     <div class="split">
       <section class="surface stack"><h2>${esc(user.name)}</h2><p class="muted">${esc(user.email)}</p><div>${tag(user.verified ? 'E-mail confirmado' : 'Conta anterior à validação', user.verified ? 'check' : 'mail')}</div>
       <div class="actions">${button('Sair da conta','logout','btn ghost')}${button('Instalar aplicativo','install','btn ghost','plus')}</div>
+      <h3>Plano ${planName}${period}</h3><p class="muted small">John Place: ${usage.textCount}/${limits.maxTexts} textos · ${usage.totalWords.toLocaleString('pt-BR')}/${limits.maxTotalWords.toLocaleString('pt-BR')} palavras no total · até ${limits.maxWordsPerText.toLocaleString('pt-BR')} palavras por texto. Textos existentes continuam disponíveis para ler, treinar, reduzir e exportar.</p>
       ${message(sync, false, 'account-sync')}${button('Sincronizar agora','retry','btn ghost','refresh')}
       ${guestHasData ? button('Importar treino de visitante','import-guest','btn ghost','plus') : ''}
       <h3>Dados dos treinos</h3><p class="muted small">Exporte um arquivo de backup e recupere-o depois, incluindo textos do John Place. Backups antigos do Sistema Maior também são aceitos.</p>

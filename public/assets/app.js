@@ -64,7 +64,7 @@ function render(focus = false) {
         Object.keys(guest.library.dominic || {}).length > 0 || guest.library.study?.length > 0 || guest.library.places?.length > 0 || Object.values(guest.library.texts||{}).some(v=>v.doc));
     } else view = dashboard(data,user,filter);
     root.innerHTML = shell(view, current === 'treino' ? 'treinos' : current, user, memory.sync);
-    mountPlace(find('#place-root'),{identity:user?.id||'guest',getData:()=>memory.data,save,track:(name,module)=>trackAnalytics(name,{module})});
+    mountPlace(find('#place-root'),{identity:user?.id||'guest',plan:user?.plan||'free',limits:user?.limits,getData:()=>memory.data,save,track:(name,module)=>trackAnalytics(name,{module})});
     const canvas = find('#orbit');
     if (canvas) {
       orbitWatch = new ResizeObserver(() => drawOrbit(canvas));
@@ -107,7 +107,11 @@ async function flush() {
     }
     if (memory.user?.id === user.id) setSync('Sincronizado');
   } catch (error) {
-    if (memory.user?.id === user.id) setSync(error.status === 401 ? 'Sessão expirada. Entre para sincronizar.' : 'Sincronização pendente');
+    if (memory.user?.id === user.id) {
+      const quota = error.status === 409 && error.code === 'quota_exceeded';
+      const text = quota ? 'Limite do plano atingido. Seu rascunho ficou guardado neste aparelho; reduza o texto ou exclua outro para sincronizar.' : error.status === 401 ? 'Sessão expirada. Entre para sincronizar.' : 'Sincronização pendente';
+      setSync(text); if (quota) announce(text);
+    }
   } finally {
     syncing = false;
     if (memory.user?.id && memory.user.id !== user.id && memory.pending.length) void flush();
