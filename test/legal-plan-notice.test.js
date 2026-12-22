@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {LEGAL, PLAN_NOTICE, TERMS_VERSION} from '../public/assets/legal.js';
 
 test('Termos 2026-12-22.1 cobrem cotas Grátis e preservação', () => {
@@ -19,4 +20,13 @@ test('aviso no app comunica limite sem prometer venda do Premium', () => {
   assert.match(PLAN_NOTICE, /nada é apagado/);
   assert.match(PLAN_NOTICE, /Premium ainda não está à venda/);
   assert.doesNotMatch(PLAN_NOTICE, /assine|compre|R\$/i);
+});
+
+test('banner do aviso só para logado, sem repetir após reaceite', () => {
+  const app = readFileSync(new URL('../public/assets/app.js', import.meta.url), 'utf8');
+  assert.match(app, /const showPlanNotice = user => \{ if \(!user\) return false;/);
+  assert.match(app, /showPlanNotice\(user\)/);
+  assert.match(app, /if \(action === 'accept' && result\.user\.terms\) dismissPlanNotice\(\);/);
+  assert.match(app, /announce\('Aviso sobre os planos dispensado\.'\)/);
+  assert.doesNotMatch(app, /announce\(PLAN_NOTICE\)/);
 });

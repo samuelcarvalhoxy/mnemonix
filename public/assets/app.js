@@ -3,7 +3,7 @@ import {placeView, mountPlace, unmountPlaceVoice} from './place.js';
 import {drawOrbit} from './art.js';
 import {account, authScreen, catalog, dashboard, detail, genericDialog, legalDialog, legalPage, library, progress, running, shell, supportPage} from './views.js';
 import {initAnalytics, setAnalyticsOptIn, trackAnalytics} from './analytics.js';
-import {PLAN_NOTICE, TERMS_VERSION} from './legal.js';
+import {TERMS_VERSION} from './legal.js';
 import {MODES, SUITS, day, emptyProgress, levelFor, makeRound, normalize, reviewResult} from './training.js';
 import {applyChange, clearAccountLocal, getAccountCopy, getPending, loadGuest, parseBackup, putAccountCopy, putPending, request, saveGuest} from './progress.js';
 import {checkQuota} from './limits.js';
@@ -31,7 +31,8 @@ const currentPlan = () => memory.user?.limits?.id || memory.user?.plan || 'free'
 const fitsQuota = (id, doc) => !doc || checkQuota({plan: currentPlan(), texts: memory.data.library.texts || {}, change: {id, doc}}).ok;
 const find = selector => root.querySelector(selector);
 const planNoticeKey = 'mnemonix_plan_notice_' + TERMS_VERSION;
-const showPlanNotice = () => { try { return localStorage.getItem(planNoticeKey) !== 'dismissed'; } catch { return true; } };
+const dismissPlanNotice = () => { try { localStorage.setItem(planNoticeKey, 'dismissed'); } catch {} };
+const showPlanNotice = user => { if (!user) return false; try { return localStorage.getItem(planNoticeKey) !== 'dismissed'; } catch { return true; } };
 function setMessage(id, text, error = false) {
   const node = find('#' + id);
   if (!node) return;
@@ -69,7 +70,7 @@ function render(focus = false) {
       view = account(data,user,memory.sync,guest.events.length > 0 || Object.keys(guest.library.major || {}).length > 0 ||
         Object.keys(guest.library.dominic || {}).length > 0 || guest.library.study?.length > 0 || guest.library.places?.length > 0 || Object.values(guest.library.texts||{}).some(v=>v.doc));
     } else view = dashboard(data,user,filter);
-    root.innerHTML = shell(view, current === 'treino' ? 'treinos' : current, user, memory.sync, showPlanNotice());
+    root.innerHTML = shell(view, current === 'treino' ? 'treinos' : current, user, memory.sync, showPlanNotice(user));
     mountPlace(find('#place-root'),{identity:user?.id||'guest',plan:user?.plan||'free',limits:user?.limits,getData:()=>memory.data,save,track:(name,module)=>trackAnalytics(name,{module})});
     const canvas = find('#orbit');
     if (canvas) {
@@ -229,6 +230,7 @@ async function handleAuth(form, values) {
   if (action === 'verify' && payload.analyticsConsent) setAnalyticsOptIn(true);
   showUserMessage(result.message || '');
   if (result.user) {
+    if (action === 'accept' && result.user.terms) dismissPlanNotice();
     memory.run = null;
     void activate(result.user, false);
     navigate(result.user.terms ? 'inicio' : 'auth/accept');
@@ -399,7 +401,7 @@ document.addEventListener('click', async event => {
     render(false);
     find('[aria-pressed="true"]')?.focus({preventScroll:true});
   }
-  if (action === 'dismiss-plan-notice') { try { localStorage.setItem(planNoticeKey, 'dismissed'); } catch {} announce(PLAN_NOTICE); render(false); }
+  if (action === 'dismiss-plan-notice') { dismissPlanNotice(); announce('Aviso sobre os planos dispensado.'); render(false); }
   if (action === 'terms' || action === 'privacy') modal(legalDialog(action));
   if (action === 'close') find('#modal')?.close();
   if (action === 'reveal' && run?.step === 'flash') {
