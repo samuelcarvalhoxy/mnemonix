@@ -6,6 +6,7 @@ import {initAnalytics, setAnalyticsOptIn, trackAnalytics} from './analytics.js';
 import {TERMS_VERSION} from './legal.js';
 import {MODES, SUITS, day, emptyProgress, levelFor, makeRound, normalize, reviewResult} from './training.js';
 import {applyChange, clearAccountLocal, getAccountCopy, getPending, loadGuest, parseBackup, putAccountCopy, putPending, request, saveGuest} from './progress.js';
+import {checkQuota} from './limits.js';
 
 const root = document.querySelector('#app');
 const announcement = document.querySelector('#announcement');
@@ -25,6 +26,9 @@ const navigate = path => {
   else location.hash = path;
 };
 const announce = text => { announcement.textContent = text; };
+// PV-12: plano vigente vem da sessao do servidor; visitante = Gratis.
+const currentPlan = () => memory.user?.limits?.id || memory.user?.plan || 'free';
+const fitsQuota = (id, doc) => !doc || checkQuota({plan: currentPlan(), texts: memory.data.library.texts || {}, change: {id, doc}}).ok;
 const find = selector => root.querySelector(selector);
 function setMessage(id, text, error = false) {
   const node = find('#' + id);
@@ -358,15 +362,18 @@ document.addEventListener('change', async event => {
       if (imported.library.places?.length && !placesKept) library.places = imported.library.places;
       if (Object.keys(library).length || Object.keys(imported.reviews).length) save({library,reviews:imported.reviews});
       for (let i = 0; i < imported.events.length; i += 250) save({events:imported.events.slice(i,i + 250)});
-      let textsImported = 0;
-      for (const [id, value] of Object.entries(imported.library.texts || {})) {
-        const activeBefore = Object.values(memory.data.library.texts || {}).filter(item => item.doc).length;
-        const existed = Boolean(memory.data.library.texts?.[id]?.doc);
-        save({textChange:{id,updated:value.updated,doc:value.doc}});
-        if (!value.doc || existed || activeBefore < 12) textsImported++;
-      }
-      if (imported.legacy && !memory.data.legacy) save({legacy:imported.legacy});
       const notes = [];
+      let textsImported = 0;
+      let textsSkippedQuota = 0;
+      for (const [id, value] of Object.entries(imported.library.texts || {})) {
+        // PV-12: nao enfileirar texto acima da cota do plano; o servidor
+        // recusaria com 409 e o item travaria a fila de sincronizacao.
+        if (!fitsQuota(id, value.doc)) { textsSkippedQuota++; continue; }
+        save({textChange:{id,updated:value.updated,doc:value.doc}});
+        if (value.doc) textsImported++;
+      }
+      if (textsSkippedQuota) notes.push(textsSkippedQuota + ' texto(s) do John Place nao importado(s): limite do plano atual');
+      if (imported.legacy && !memory.data.legacy) save({legacy:imported.legacy});
       if (backup.skipped) notes.push(backup.skipped + ' item(ns) inválido(s) ignorado(s)');
       if (placesKept) notes.push('palácio atual preservado');
       setMessage('feedback','Backup importado: ' + imported.events.length + ' sessão(ões), ' + textsImported + ' texto(s) do John Place' + (notes.length ? ' (' + notes.join('; ') + ')' : '') + '.');
@@ -442,8 +449,11 @@ document.addEventListener('click', async event => {
     const existing = new Set(memory.data.events.map(item => item.id));
     const library = {...guest.library};
     delete library.texts;
-    const available = 12 - Object.values(memory.data.library.texts || {}).filter(v=>v.doc).length;
-    Object.entries(guest.library.texts || {}).filter(([id,v])=>v.doc && !memory.data.library.texts?.[id]).slice(0,Math.max(0,available)).forEach(([id,v])=>{const updated=Date.now();save({textChange:{id,updated,doc:{...v.doc,updated}}});});
+    let guestTextsSkippedQuota = 0;
+    Object.entries(guest.library.texts || {}).filter(([id,v])=>v.doc && !memory.data.library.texts?.[id]).forEach(([id,v])=>{
+      if (!fitsQuota(id, v.doc)) { guestTextsSkippedQuota++; return; }
+      const updated=Date.now();save({textChange:{id,updated,doc:{...v.doc,updated}}});
+    });
     if (library.study?.length) {
       const cards = new Map((memory.data.library.study || []).map(item => [item.id,item]));
       library.study.forEach(item => cards.set(item.id,item));
@@ -451,7 +461,7 @@ document.addEventListener('click', async event => {
     }
     save({library,reviews:guest.reviews});
     guest.events.filter(item => !existing.has(item.id)).forEach(item => save({event:item}));
-    setMessage('feedback','Progresso local adicionado à fila de sincronização.');
+    setMessage('feedback','Progresso local adicionado à fila de sincronização.' + (guestTextsSkippedQuota ? ' ' + guestTextsSkippedQuota + ' texto(s) do John Place não importado(s): limite do plano atual.' : ''));
   }
   if (action === 'install') await installation.requestInstall();
 });
