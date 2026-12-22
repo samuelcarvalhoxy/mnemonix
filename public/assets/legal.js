@@ -1,4 +1,5 @@
-export const TERMS_VERSION = '2026-12-21.1';
+export const TERMS_VERSION = '2026-12-22.1';
+export const PLAN_NOTICE = 'Novidade no MnemolumeApp: estamos organizando os planos. No plano Grátis você mantém até 2 textos de estudo no John Place, com até 200 palavras por texto e 400 palavras no total. Tudo o que você já criou continua salvo e pode ser lido, treinado, reduzido e exportado normalmente — nada é apagado. Se você já tem mais textos ou palavras que isso, eles ficam preservados; só não será possível criar ou aumentar textos acima do limite até o plano Premium ficar disponível. O Premium ainda não está à venda. Dúvidas: mnemolumeapp@gmail.com.';
 export const SUPPORT_EMAIL = 'mnemolumeapp@gmail.com';
 
 export const LEGAL = {
@@ -9,7 +10,7 @@ export const LEGAL = {
       ['Serviço', 'O MnemolumeApp oferece exercícios educativos de mnemônica e guarda o progresso conforme o modo de uso. O desempenho varia de pessoa para pessoa. Os treinos não substituem acompanhamento de saúde e não prometem prevenção, diagnóstico ou tratamento de qualquer condição.'],
       ['Conta e uso', 'Use um e-mail ao qual você tenha acesso, proteja sua senha e tenha permissão para usar o conteúdo que adicionar. Respeite os demais usuários, os direitos autorais e a segurança do serviço. Menores de idade devem usar a plataforma com acompanhamento e autorização do responsável.'],
       ['Conteúdo do usuário', 'Textos, cartões e associações que você adiciona continuam seus. Você autoriza o MnemolumeApp a armazenar e processar esse conteúdo somente para operar, sincronizar e exibir seus treinos. Evite inserir dados pessoais sensíveis, segredos ou informações de outras pessoas.'],
-      ['Acesso e preços', 'Os treinos disponibilizados como gratuitos não exigem pagamento. Nenhum plano pago está ativo nesta versão. Se serviços pagos forem oferecidos, preço, período, renovação, cancelamento e reembolso serão apresentados antes da contratação.'],
+      ['Acesso e preços', 'Os treinos disponibilizados como gratuitos não exigem pagamento. No plano Grátis, o John Place permite criar ou aumentar textos até o limite de 2 textos, 200 palavras por texto e 400 palavras no total. Textos já existentes acima desses limites são preservados e continuam disponíveis para leitura, treino, redução, exclusão e exportação; o limite bloqueia apenas criar um novo texto ou aumentar um texto acima da cota. Nenhum plano pago está ativo ou à venda nesta versão, e não há checkout disponível. Se serviços pagos forem oferecidos, preço, período, renovação, cancelamento e reembolso serão apresentados antes da contratação.'],
       ['Cancelamento e reembolso — rascunho pendente', 'Esta seção é um rascunho operacional e ainda não é uma oferta comercial. Antes da primeira cobrança, serão definidos e publicados: como cancelar, quando o acesso termina, se há renovação automática, prazos e condições de reembolso, canal de solicitação e prazo de resposta. Nenhuma cobrança deve ser feita enquanto essas condições não estiverem fechadas.'],
       ['Disponibilidade e alterações', 'O serviço pode passar por manutenção, correções e mudanças de recursos. Mudanças relevantes nestes termos serão apresentadas na plataforma e poderão exigir novo aceite.'],
       ['Suporte', 'Para dúvidas, problemas de acesso ou solicitações de privacidade, escreva para mnemolumeapp@gmail.com ou use Conta → Privacidade quando estiver conectado. Não envie sua senha por e-mail.']
@@ -33,7 +34,7 @@ export const LEGAL = {
       ['Canal temporário', 'Escreva para mnemolumeapp@gmail.com. Este é o canal temporário oficial do projeto enquanto nome, domínio e identificação formal estão em definição.'],
       ['O que enviar', 'Descreva o problema, a tela ou modalidade, o horário aproximado e, se possível, uma captura sem dados sensíveis. Nunca envie sua senha, códigos de confirmação ou links de recuperação.'],
       ['Conta e privacidade', 'Se estiver conectado, solicitações de acesso, correção ou exclusão também podem ser registradas em Conta → Privacidade. Para recuperação de acesso, use o fluxo “Esqueci minha senha” na tela de entrada.'],
-      ['Pagamentos', 'Nenhum plano pago está ativo nesta versão. Condições de cancelamento e reembolso ainda estão em rascunho e serão publicadas antes de qualquer cobrança.']
+      ['Pagamentos', 'Nenhum plano pago está ativo ou à venda nesta versão e não há checkout disponível. No plano Grátis, o John Place permite criar ou aumentar textos até 2 textos, 200 palavras por texto e 400 palavras no total; textos existentes acima da cota são preservados para leitura, treino, redução, exclusão e exportação. Condições de cancelamento e reembolso ainda estão em rascunho e serão publicadas antes de qualquer cobrança.']
     ]
   }
 };
