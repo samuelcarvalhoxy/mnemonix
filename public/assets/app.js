@@ -1,14 +1,15 @@
 import {mountInstall} from './install.js';
 import {placeView, mountPlace, unmountPlaceVoice} from './place.js';
 import {drawOrbit} from './art.js';
-import {account, authScreen, catalog, dashboard, detail, genericDialog, legalDialog, library, progress, running, shell} from './views.js';
+import {account, authScreen, catalog, dashboard, detail, genericDialog, legalDialog, legalPage, library, progress, running, shell, supportPage} from './views.js';
+import {initAnalytics, setAnalyticsOptIn, trackAnalytics} from './analytics.js';
 import {TERMS_VERSION} from './legal.js';
 import {MODES, SUITS, day, emptyProgress, levelFor, makeRound, normalize, reviewResult} from './training.js';
 import {applyChange, clearAccountLocal, getAccountCopy, getPending, loadGuest, parseBackup, putAccountCopy, putPending, request, saveGuest} from './progress.js';
 
 const root = document.querySelector('#app');
 const announcement = document.querySelector('#announcement');
-const titles = {inicio: 'Início', treinos: 'Treinos', treino: 'Treino', progresso: 'Meu progresso', biblioteca: 'Biblioteca', conta: 'Minha conta', auth: 'Acesso'};
+const titles = {inicio: 'Início', treinos: 'Treinos', treino: 'Treino', progresso: 'Meu progresso', biblioteca: 'Biblioteca', conta: 'Minha conta', auth: 'Acesso', legal: 'Legal', suporte: 'Suporte'};
 const memory = {
   user: null, registration: null, data: loadGuest(), sync: 'Progresso neste aparelho', pending: [],
   filter: 'Todas', chosen: '', loadVersion: 0, run: null, options: {}, authEmail: '', authNote: '', authError: false
@@ -55,13 +56,15 @@ function render(focus = false) {
     else if (current === 'treinos') view = catalog(data, filter, true);
     else if (current === 'progresso') view = progress(data);
     else if (current === 'biblioteca') view = library(data, secondary, memory.chosen);
+    else if (current === 'legal') view = legalPage(secondary === 'privacidade' ? 'privacy' : 'terms');
+    else if (current === 'suporte') view = supportPage();
     else if (current === 'conta') {
       const guest = loadGuest();
       view = account(data,user,memory.sync,guest.events.length > 0 || Object.keys(guest.library.major || {}).length > 0 ||
         Object.keys(guest.library.dominic || {}).length > 0 || guest.library.study?.length > 0 || guest.library.places?.length > 0 || Object.values(guest.library.texts||{}).some(v=>v.doc));
     } else view = dashboard(data,user,filter);
     root.innerHTML = shell(view, current === 'treino' ? 'treinos' : current, user, memory.sync);
-    mountPlace(find('#place-root'),{identity:user?.id||'guest',getData:()=>memory.data,save});
+    mountPlace(find('#place-root'),{identity:user?.id||'guest',getData:()=>memory.data,save,track:(name,module)=>trackAnalytics(name,{module})});
     const canvas = find('#orbit');
     if (canvas) {
       orbitWatch = new ResizeObserver(() => drawOrbit(canvas));
@@ -153,6 +156,7 @@ function finish() {
   run.step = 'result';
   save({event:{id:crypto.randomUUID(), mode:run.key, level:run.level, correct:run.correct, total:run.round.items.length,
     seconds:Math.min(86400,Math.floor((Date.now() - run.started)/1000)), at:Date.now()}, reviews:run.reviews});
+  trackAnalytics('training_completed',{module:run.key});
   run.levelUp = levelFor(memory.data.events,run.key) > before;
   render(true);
   announce('Treino concluído. ' + run.correct + ' acertos.');
@@ -208,10 +212,11 @@ function showUserMessage(text, isError = false) {
 async function handleAuth(form, values) {
   const action = form.dataset.view;
   const [,, token] = parts();
-  const payload = {...values, terms:values.terms === 'on', offers:values.offers === 'on', termsVersion:TERMS_VERSION, token};
+  const payload = {...values, terms:values.terms === 'on', offers:values.offers === 'on', analyticsConsent:values.analyticsConsent === 'on', termsVersion:TERMS_VERSION, token};
   if (values.email) memory.authEmail = values.email;
   if (values.identifier && values.identifier.includes('@')) memory.authEmail = values.identifier;
   const result = await request('auth', {...payload, action});
+  if (action === 'verify' && payload.analyticsConsent) setAnalyticsOptIn(true);
   showUserMessage(result.message || '');
   if (result.user) {
     memory.run = null;
@@ -285,6 +290,17 @@ document.addEventListener('submit', async event => {
       save({library:{places}});
     }
     if (key === 'offers') save({preferences:{offers:values.offers === 'on'}});
+    if (key === 'analytics') {
+      const enabled = values.analytics === 'on';
+      const result = await request('analytics',{action:'consent',enabled});
+      if (result.enabled === false) {
+        setAnalyticsOptIn(false);
+        setMessage(feedback,'Analytics desligado no servidor; nenhuma preferência foi ativada.',true);
+      } else {
+        setAnalyticsOptIn(enabled);
+        setMessage(feedback,'Preferência atualizada.');
+      }
+    }
     if (key === 'privacy') {
       const result = await request('data',{action:'privacy',...values});
       form.reset();
@@ -453,10 +469,16 @@ window.addEventListener('hashchange', () => {
     memory.chosen = '';
   }
   lastPath = location.hash;
+  trackAnalytics('page_view',{route:Object.hasOwn(titles,page) ? page : 'inicio'});
   render(true);
 });
 lastPath = location.hash;
 render();
+void initAnalytics().then(enabled => {
+  if (!enabled) return;
+  trackAnalytics('page_view',{route:Object.hasOwn(titles,parts()[0]) ? parts()[0] : 'inicio'});
+  if (!find('form:focus-within') && !find('dialog[open]')) render(false);
+});
 request('auth').then(result => {
   memory.registration = result.registration;
   if (result.user) void activate(result.user);
