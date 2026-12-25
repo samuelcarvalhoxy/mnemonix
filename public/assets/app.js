@@ -7,6 +7,7 @@ import {TERMS_VERSION} from './legal.js';
 import {MODES, SUITS, day, emptyProgress, levelFor, makeRound, normalize, reviewResult} from './training.js';
 import {applyChange, clearAccountLocal, getAccountCopy, getPending, loadGuest, parseBackup, putAccountCopy, putPending, request, saveGuest} from './progress.js';
 import {checkQuota} from './limits.js';
+import {completeFlushItem, enqueueChange, flushPayload, isQuotaError, markQuotaBlocked, nextFlushIndex, reconcileBlocked} from './sync-queue.js';
 
 const root = document.querySelector('#app');
 const announcement = document.querySelector('#announcement');
@@ -92,30 +93,65 @@ function save(change) {
     setSync(saveGuest(memory.data) ? 'Progresso neste aparelho' : 'Armazenamento local indisponível');
     return;
   }
-  memory.pending.push({...change, id: crypto.randomUUID()});
+  // PV-13: excluir/reduzir o texto recusado por cota substitui a operacao
+  // rejeitada; excluir outro texto marca a liberacao de espaco (sync-queue.js).
+  enqueueChange(memory.pending, change, () => crypto.randomUUID());
   if (putPending(user, memory.pending)) setSync('Aguardando sincronização');
   else setSync('Falha ao guardar cópia local. Mantenha esta aba aberta.');
   void flush();
 }
-async function flush() {
+async function flush(options) {
   const user = memory.user;
   if (syncing || !user || !user.terms || !memory.pending.length) return;
   syncing = true;
+  let current = null;
   try {
+    // PV-13: item bloqueado por cota nao e reenviado sem resolucao do
+    // usuario (ou retry explicito); so a exclusao marcada quotaRelease
+    // pode ser aplicada antes dele. Sem loop de 409.
+    let retryBlocked = Boolean(options?.retryBlocked);
     while (memory.user?.id === user.id && memory.pending.length) {
-      const item = memory.pending[0];
+      const index = nextFlushIndex(memory.pending, {retryBlocked});
+      if (index < 0) break;
+      retryBlocked = false;
+      current = memory.pending[index];
       setSync('Sincronizando…');
-      const {state} = await request('data',item);
+      let state;
+      try {
+        ({state} = await request('data',flushPayload(current)));
+      } catch (error) {
+        if (memory.user?.id === user.id && isQuotaError(error) && memory.pending.includes(current)) {
+          // PV-13: persiste rascunho + conflito; se o usuario ja excluiu/
+          // reduziu esse texto com a operacao em voo, reconcilia e continua.
+          markQuotaBlocked(current);
+          if (reconcileBlocked(memory.pending)) {
+            putPending(user,memory.pending);
+            current = null;
+            continue;
+          }
+          putPending(user,memory.pending);
+        }
+        throw error;
+      }
       if (memory.user?.id !== user.id) return;
-      memory.pending.shift();
+      completeFlushItem(memory.pending, index);
+      current = null;
       putPending(user,memory.pending);
       putAccountCopy(user,state);
       memory.data = memory.pending.reduce(applyChange,state);
     }
-    if (memory.user?.id === user.id) setSync('Sincronizado');
+    if (memory.user?.id === user.id) {
+      if (memory.pending[0]?.quotaBlocked) setSync('Limite do plano atingido. Seu rascunho ficou guardado neste aparelho; reduza o texto ou exclua outro para sincronizar.');
+      else setSync(memory.pending.length ? 'Aguardando sincronização' : 'Sincronizado');
+    }
   } catch (error) {
     if (memory.user?.id === user.id) {
-      const quota = error.status === 409 && error.code === 'quota_exceeded';
+      const quota = isQuotaError(error);
+      // PV-13: persiste rascunho + estado do conflito no item pendente.
+      if (quota && current && memory.pending.includes(current)) {
+        markQuotaBlocked(current);
+        putPending(user,memory.pending);
+      }
       const text = quota ? 'Limite do plano atingido. Seu rascunho ficou guardado neste aparelho; reduza o texto ou exclua outro para sincronizar.' : error.status === 401 ? 'Sessão expirada. Entre para sincronizar.' : 'Sincronização pendente';
       setSync(text); if (quota) announce(text);
     }
@@ -149,7 +185,7 @@ async function activate(user, rerender = true) {
   } catch (error) {
     if (attempt === memory.loadVersion) setSync(error.status === 401 ? 'Sessão expirada. Entre novamente.' : 'Progresso local disponível');
   }
-  if (attempt === memory.loadVersion) void flush();
+  if (attempt === memory.loadVersion) void flush({retryBlocked:true});
 }
 
 function start(key, options) {
@@ -442,7 +478,7 @@ document.addEventListener('click', async event => {
     await logout(true);
   }
   if (action === 'retry') {
-    if (memory.pending.length) await flush();
+    if (memory.pending.length) await flush({retryBlocked:true});
     else if (memory.user) await activate(memory.user,false);
   }
   if (action === 'export') download();
@@ -470,7 +506,7 @@ document.addEventListener('click', async event => {
   }
   if (action === 'install') await installation.requestInstall();
 });
-window.addEventListener('online', () => { if (memory.user) void flush(); });
+window.addEventListener('online', () => { if (memory.user) void flush({retryBlocked:true}); });
 window.addEventListener('hashchange', () => {
   const [page, sub] = parts();
   if (lastPath !== location.hash) {
