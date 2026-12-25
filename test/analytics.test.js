@@ -94,7 +94,7 @@ test('analytics day uses America/Bahia civil date', () => {
 
 test('legal/support base is explicit about temporary contact and pending commercial terms', () => {
   assert.equal(SUPPORT_EMAIL, 'mnemolumeapp@gmail.com');
-  assert.match(TERMS_VERSION, /^2026-12-21/);
+  assert.equal(TERMS_VERSION, '2026-12-22.1');
   assert.match(JSON.stringify(LEGAL), /rascunho/i);
   assert.match(JSON.stringify(LEGAL), /desligado por padrão/i);
   assert.doesNotMatch(JSON.stringify(LEGAL), /CNPJ\s*\d/);

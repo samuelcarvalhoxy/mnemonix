@@ -6,6 +6,8 @@ import {initAnalytics, setAnalyticsOptIn, trackAnalytics} from './analytics.js';
 import {TERMS_VERSION} from './legal.js';
 import {MODES, SUITS, day, emptyProgress, levelFor, makeRound, normalize, reviewResult} from './training.js';
 import {applyChange, clearAccountLocal, getAccountCopy, getPending, loadGuest, parseBackup, putAccountCopy, putPending, request, saveGuest} from './progress.js';
+import {checkQuota} from './limits.js';
+import {completeFlushItem, enqueueChange, flushPayload, isQuotaError, markQuotaBlocked, nextFlushIndex, reconcileBlocked} from './sync-queue.js';
 
 const root = document.querySelector('#app');
 const announcement = document.querySelector('#announcement');
@@ -15,6 +17,7 @@ const memory = {
   filter: 'Todas', chosen: '', loadVersion: 0, run: null, options: {}, authEmail: '', authNote: '', authError: false
 };
 let syncing = false;
+let inFlightId = null; // PV-13/M134: operacao em voo e imutavel na fila
 let orbitWatch;
 const installation = mountInstall();
 let lastPath = '';
@@ -25,7 +28,13 @@ const navigate = path => {
   else location.hash = path;
 };
 const announce = text => { announcement.textContent = text; };
+// PV-12: plano vigente vem da sessao do servidor; visitante = Gratis.
+const currentPlan = () => memory.user?.limits?.id || memory.user?.plan || 'free';
+const fitsQuota = (id, doc) => !doc || checkQuota({plan: currentPlan(), texts: memory.data.library.texts || {}, change: {id, doc}}).ok;
 const find = selector => root.querySelector(selector);
+const planNoticeKey = 'mnemonix_plan_notice_' + TERMS_VERSION;
+const dismissPlanNotice = () => { try { localStorage.setItem(planNoticeKey, 'dismissed'); } catch {} };
+const showPlanNotice = user => { if (!user) return false; try { return localStorage.getItem(planNoticeKey) !== 'dismissed'; } catch { return true; } };
 function setMessage(id, text, error = false) {
   const node = find('#' + id);
   if (!node) return;
@@ -63,8 +72,8 @@ function render(focus = false) {
       view = account(data,user,memory.sync,guest.events.length > 0 || Object.keys(guest.library.major || {}).length > 0 ||
         Object.keys(guest.library.dominic || {}).length > 0 || guest.library.study?.length > 0 || guest.library.places?.length > 0 || Object.values(guest.library.texts||{}).some(v=>v.doc));
     } else view = dashboard(data,user,filter);
-    root.innerHTML = shell(view, current === 'treino' ? 'treinos' : current, user, memory.sync);
-    mountPlace(find('#place-root'),{identity:user?.id||'guest',getData:()=>memory.data,save,track:(name,module)=>trackAnalytics(name,{module})});
+    root.innerHTML = shell(view, current === 'treino' ? 'treinos' : current, user, memory.sync, showPlanNotice(user));
+    mountPlace(find('#place-root'),{identity:user?.id||'guest',plan:user?.plan||'free',limits:user?.limits,getData:()=>memory.data,save,track:(name,module)=>trackAnalytics(name,{module})});
     const canvas = find('#orbit');
     if (canvas) {
       orbitWatch = new ResizeObserver(() => drawOrbit(canvas));
@@ -85,29 +94,72 @@ function save(change) {
     setSync(saveGuest(memory.data) ? 'Progresso neste aparelho' : 'Armazenamento local indisponível');
     return;
   }
-  memory.pending.push({...change, id: crypto.randomUUID()});
+  // PV-13: excluir/reduzir o texto recusado por cota substitui a operacao
+  // rejeitada; excluir outro texto marca a liberacao de espaco (sync-queue.js).
+  enqueueChange(memory.pending, change, () => crypto.randomUUID(), {inFlightId});
   if (putPending(user, memory.pending)) setSync('Aguardando sincronização');
   else setSync('Falha ao guardar cópia local. Mantenha esta aba aberta.');
   void flush();
 }
-async function flush() {
+async function flush(options) {
   const user = memory.user;
   if (syncing || !user || !user.terms || !memory.pending.length) return;
   syncing = true;
+  let current = null;
   try {
+    // PV-13: item bloqueado por cota nao e reenviado sem resolucao do
+    // usuario (ou retry explicito); so a exclusao marcada quotaRelease
+    // pode ser aplicada antes dele. Sem loop de 409.
+    let retryBlocked = Boolean(options?.retryBlocked);
     while (memory.user?.id === user.id && memory.pending.length) {
-      const item = memory.pending[0];
+      const index = nextFlushIndex(memory.pending, {retryBlocked});
+      if (index < 0) break;
+      retryBlocked = false;
+      current = memory.pending[index];
+      inFlightId = current.id;
       setSync('Sincronizando…');
-      const {state} = await request('data',item);
-      if (memory.user?.id !== user.id) return;
-      memory.pending.shift();
+      let state;
+      try {
+        ({state} = await request('data',flushPayload(current)));
+      } catch (error) {
+        if (memory.user?.id === user.id && isQuotaError(error) && memory.pending.includes(current)) {
+          // PV-13: persiste rascunho + conflito; se o usuario ja excluiu/
+          // reduziu esse texto com a operacao em voo, reconcilia e continua.
+          markQuotaBlocked(current);
+          if (reconcileBlocked(memory.pending)) {
+            putPending(user,memory.pending);
+            current = null;
+            inFlightId = null;
+            continue;
+          }
+          putPending(user,memory.pending);
+        }
+        inFlightId = null;
+        throw error;
+      }
+      if (memory.user?.id !== user.id) { inFlightId = null; return; }
+      completeFlushItem(memory.pending, current);
+      current = null;
+      inFlightId = null;
       putPending(user,memory.pending);
       putAccountCopy(user,state);
       memory.data = memory.pending.reduce(applyChange,state);
     }
-    if (memory.user?.id === user.id) setSync('Sincronizado');
+    if (memory.user?.id === user.id) {
+      if (memory.pending[0]?.quotaBlocked) setSync('Limite do plano atingido. Seu rascunho ficou guardado neste aparelho; reduza o texto ou exclua outro para sincronizar.');
+      else setSync(memory.pending.length ? 'Aguardando sincronização' : 'Sincronizado');
+    }
   } catch (error) {
-    if (memory.user?.id === user.id) setSync(error.status === 401 ? 'Sessão expirada. Entre para sincronizar.' : 'Sincronização pendente');
+    if (memory.user?.id === user.id) {
+      const quota = isQuotaError(error);
+      // PV-13: persiste rascunho + estado do conflito no item pendente.
+      if (quota && current && memory.pending.includes(current)) {
+        markQuotaBlocked(current);
+        putPending(user,memory.pending);
+      }
+      const text = quota ? 'Limite do plano atingido. Seu rascunho ficou guardado neste aparelho; reduza o texto ou exclua outro para sincronizar.' : error.status === 401 ? 'Sessão expirada. Entre para sincronizar.' : 'Sincronização pendente';
+      setSync(text); if (quota) announce(text);
+    }
   } finally {
     syncing = false;
     if (memory.user?.id && memory.user.id !== user.id && memory.pending.length) void flush();
@@ -115,30 +167,42 @@ async function flush() {
 }
 async function activate(user, rerender = true) {
   const attempt = ++memory.loadVersion;
+  // PV-13/headless: sessao lenta nao pode apagar um treino John Place ja
+  // aberto (fase "Estou pronto" nao tem formulario). Preserva textos criados
+  // durante o carregamento e nao re-renderiza por cima do treino em curso.
+  const placeInProgress = () => parts()[0] === 'treino' && parts()[1] === 'john-place' && Boolean(find('#place-stage'));
+  const guestTexts = placeInProgress() ? {...(memory.data.library?.texts || {})} : {};
+  const keepGuestTexts = () => {
+    const texts = {...(memory.data.library?.texts || {})};
+    for (const [id, value] of Object.entries(guestTexts)) if (value?.doc && !texts[id]?.doc) texts[id] = value;
+    memory.data = {...memory.data, library: {...memory.data.library, texts}};
+  };
   memory.user = user;
   if (!user) {
     memory.data = loadGuest();
     memory.pending = [];
     setSync('Progresso neste aparelho');
-    if (rerender) render(false);
+    if (rerender && !placeInProgress()) render(false);
     return;
   }
   memory.pending = getPending(user);
   memory.data = memory.pending.reduce(applyChange,getAccountCopy(user) || emptyProgress());
+  keepGuestTexts();
   setSync('Carregando progresso…');
-  if (rerender) render(false);
+  if (rerender && !placeInProgress()) render(false);
   if (!user.terms) return;
   try {
     const {state} = await request('data');
     if (attempt !== memory.loadVersion) return;
     putAccountCopy(user,state);
     memory.data = memory.pending.reduce(applyChange,state);
+    keepGuestTexts();
     setSync(memory.pending.length ? 'Aguardando sincronização' : 'Sincronizado');
-    if (!memory.run && !find('form:focus-within') && !find('[data-place-form="recall"]') && !find('dialog[open]')) render(false);
+    if (!memory.run && !placeInProgress() && !find('form:focus-within') && !find('[data-place-form="recall"]') && !find('dialog[open]')) render(false);
   } catch (error) {
     if (attempt === memory.loadVersion) setSync(error.status === 401 ? 'Sessão expirada. Entre novamente.' : 'Progresso local disponível');
   }
-  if (attempt === memory.loadVersion) void flush();
+  if (attempt === memory.loadVersion) void flush({retryBlocked:true});
 }
 
 function start(key, options) {
@@ -219,6 +283,7 @@ async function handleAuth(form, values) {
   if (action === 'verify' && payload.analyticsConsent) setAnalyticsOptIn(true);
   showUserMessage(result.message || '');
   if (result.user) {
+    if (action === 'accept' && result.user.terms) dismissPlanNotice();
     memory.run = null;
     void activate(result.user, false);
     navigate(result.user.terms ? 'inicio' : 'auth/accept');
@@ -354,15 +419,18 @@ document.addEventListener('change', async event => {
       if (imported.library.places?.length && !placesKept) library.places = imported.library.places;
       if (Object.keys(library).length || Object.keys(imported.reviews).length) save({library,reviews:imported.reviews});
       for (let i = 0; i < imported.events.length; i += 250) save({events:imported.events.slice(i,i + 250)});
-      let textsImported = 0;
-      for (const [id, value] of Object.entries(imported.library.texts || {})) {
-        const activeBefore = Object.values(memory.data.library.texts || {}).filter(item => item.doc).length;
-        const existed = Boolean(memory.data.library.texts?.[id]?.doc);
-        save({textChange:{id,updated:value.updated,doc:value.doc}});
-        if (!value.doc || existed || activeBefore < 12) textsImported++;
-      }
-      if (imported.legacy && !memory.data.legacy) save({legacy:imported.legacy});
       const notes = [];
+      let textsImported = 0;
+      let textsSkippedQuota = 0;
+      for (const [id, value] of Object.entries(imported.library.texts || {})) {
+        // PV-12: nao enfileirar texto acima da cota do plano; o servidor
+        // recusaria com 409 e o item travaria a fila de sincronizacao.
+        if (!fitsQuota(id, value.doc)) { textsSkippedQuota++; continue; }
+        save({textChange:{id,updated:value.updated,doc:value.doc}});
+        if (value.doc) textsImported++;
+      }
+      if (textsSkippedQuota) notes.push(textsSkippedQuota + ' texto(s) do John Place nao importado(s): limite do plano atual');
+      if (imported.legacy && !memory.data.legacy) save({legacy:imported.legacy});
       if (backup.skipped) notes.push(backup.skipped + ' item(ns) inválido(s) ignorado(s)');
       if (placesKept) notes.push('palácio atual preservado');
       setMessage('feedback','Backup importado: ' + imported.events.length + ' sessão(ões), ' + textsImported + ' texto(s) do John Place' + (notes.length ? ' (' + notes.join('; ') + ')' : '') + '.');
@@ -386,6 +454,7 @@ document.addEventListener('click', async event => {
     render(false);
     find('[aria-pressed="true"]')?.focus({preventScroll:true});
   }
+  if (action === 'dismiss-plan-notice') { dismissPlanNotice(); announce('Aviso sobre os planos dispensado.'); render(false); }
   if (action === 'terms' || action === 'privacy') modal(legalDialog(action));
   if (action === 'close') find('#modal')?.close();
   if (action === 'reveal' && run?.step === 'flash') {
@@ -426,7 +495,7 @@ document.addEventListener('click', async event => {
     await logout(true);
   }
   if (action === 'retry') {
-    if (memory.pending.length) await flush();
+    if (memory.pending.length) await flush({retryBlocked:true});
     else if (memory.user) await activate(memory.user,false);
   }
   if (action === 'export') download();
@@ -438,8 +507,11 @@ document.addEventListener('click', async event => {
     const existing = new Set(memory.data.events.map(item => item.id));
     const library = {...guest.library};
     delete library.texts;
-    const available = 12 - Object.values(memory.data.library.texts || {}).filter(v=>v.doc).length;
-    Object.entries(guest.library.texts || {}).filter(([id,v])=>v.doc && !memory.data.library.texts?.[id]).slice(0,Math.max(0,available)).forEach(([id,v])=>{const updated=Date.now();save({textChange:{id,updated,doc:{...v.doc,updated}}});});
+    let guestTextsSkippedQuota = 0;
+    Object.entries(guest.library.texts || {}).filter(([id,v])=>v.doc && !memory.data.library.texts?.[id]).forEach(([id,v])=>{
+      if (!fitsQuota(id, v.doc)) { guestTextsSkippedQuota++; return; }
+      const updated=Date.now();save({textChange:{id,updated,doc:{...v.doc,updated}}});
+    });
     if (library.study?.length) {
       const cards = new Map((memory.data.library.study || []).map(item => [item.id,item]));
       library.study.forEach(item => cards.set(item.id,item));
@@ -447,11 +519,11 @@ document.addEventListener('click', async event => {
     }
     save({library,reviews:guest.reviews});
     guest.events.filter(item => !existing.has(item.id)).forEach(item => save({event:item}));
-    setMessage('feedback','Progresso local adicionado à fila de sincronização.');
+    setMessage('feedback','Progresso local adicionado à fila de sincronização.' + (guestTextsSkippedQuota ? ' ' + guestTextsSkippedQuota + ' texto(s) do John Place não importado(s): limite do plano atual.' : ''));
   }
   if (action === 'install') await installation.requestInstall();
 });
-window.addEventListener('online', () => { if (memory.user) void flush(); });
+window.addEventListener('online', () => { if (memory.user) void flush({retryBlocked:true}); });
 window.addEventListener('hashchange', () => {
   const [page, sub] = parts();
   if (lastPath !== location.hash) {

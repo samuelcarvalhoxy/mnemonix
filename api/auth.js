@@ -101,8 +101,9 @@ async function login(req, res, sql, body) {
   if (!identifier || !password || password.length > 256) return fail(res, 400, 'Informe suas credenciais.');
   if (!await permit(req, sql, identifier, 'login')) return fail(res, 429, 'Muitas tentativas. Tente novamente mais tarde.');
   const [user] = await sql`SELECT u.id,u.display_name,u.email,u.username,(u.email_verified_at IS NOT NULL) AS verified,u.password_hash,
-    EXISTS(SELECT 1 FROM mnemonix_consents c WHERE c.user_id=u.id AND c.version=${TERMS_VERSION}) AS terms
-    FROM mnemonix_users u WHERE u.active AND (lower(email)=${identifier} OR lower(username)=${identifier})
+    EXISTS(SELECT 1 FROM mnemonix_consents c WHERE c.user_id=u.id AND c.version=${TERMS_VERSION}) AS terms,
+    e.plan,e.period_end
+    FROM mnemonix_users u LEFT JOIN mnemonix_entitlements e ON e.user_id=u.id WHERE u.active AND (lower(email)=${identifier} OR lower(username)=${identifier})
     ORDER BY (lower(email)=${identifier}) DESC LIMIT 1`;
   const match = await bcrypt.compare(password, user?.password_hash || DUMMY_HASH);
   if (!user || !match) return fail(res, 401, 'E-mail ou senha inválidos. Confirme seu e-mail se o cadastro for recente.');

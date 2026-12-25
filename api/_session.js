@@ -1,6 +1,7 @@
 import {createHash, randomBytes} from 'node:crypto';
 import {database} from './_db.js';
 import {TERMS_VERSION} from '../public/assets/legal.js';
+import {effectivePlan, planLimits} from '../public/assets/limits.js';
 
 const COOKIE = 'mnemonix_session';
 const SECONDS = 14 * 86400;
@@ -40,14 +41,19 @@ export async function currentUser(req) {
   if (!value) return null;
   const sql = database();
   const [user] = await sql`SELECT u.id, u.display_name, u.email, u.username, (u.email_verified_at IS NOT NULL) AS verified,
-    EXISTS(SELECT 1 FROM mnemonix_consents c WHERE c.user_id=u.id AND c.version=${TERMS_VERSION}) AS terms
+    EXISTS(SELECT 1 FROM mnemonix_consents c WHERE c.user_id=u.id AND c.version=${TERMS_VERSION}) AS terms,
+    e.plan, e.period_end
     FROM mnemonix_sessions s JOIN mnemonix_users u ON u.id=s.user_id
+    LEFT JOIN mnemonix_entitlements e ON e.user_id=u.id
     WHERE s.token_hash=${hash(value)} AND s.expires_at>now() AND u.active`;
   return user || null;
 }
 export function publicUser(user) {
+  const plan = effectivePlan(user);
+  const periodEnd = user.period_end ? new Date(user.period_end).toISOString() : null;
   return {
     id: user.id, name: user.display_name, email: user.email, username: user.username,
-    verified: Boolean(user.verified), terms: Boolean(user.terms)
+    verified: Boolean(user.verified), terms: Boolean(user.terms),
+    plan, limits: {...planLimits(plan)}, periodEnd
   };
 }

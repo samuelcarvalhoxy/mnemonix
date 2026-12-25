@@ -33,7 +33,7 @@ export async function request(path, body) {
     ...(body && {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(payload.error || 'Não foi possível concluir. Tente novamente.'), {status: response.status, code: payload.code});
+  if (!response.ok) throw Object.assign(new Error(payload.error || 'Não foi possível concluir. Tente novamente.'), {status: response.status, code: payload.code, payload});
   return payload;
 }
 

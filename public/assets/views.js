@@ -1,6 +1,7 @@
 import {brand, icon, neon} from './art.js';
-import {LEGAL, SUPPORT_EMAIL, TERMS_VERSION} from './legal.js';
+import {LEGAL, PLAN_NOTICE, SUPPORT_EMAIL, TERMS_VERSION} from './legal.js';
 import {analyticsAvailable, analyticsOptedIn} from './analytics.js';
+import {planLimits, usageOf} from './limits.js';
 import {LEVELS, MODES, MAJOR, MAJOR_SOUNDS, DOMINIC_LETTERS, PAIRS, RANKS, SUITS, earnedXP, initials, levelFor, pairsFor, score, streak} from './training.js';
 
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -27,7 +28,7 @@ const stats = data => [
 ];
 const nav = (current, mobile = false) => pages.map(([key, title, short, glyph]) => `<a class="nav-link" href="#${key}"${current === key ? ' aria-current="page"' : ''}>${icon(glyph)}<span>${mobile ? short : title}</span></a>`).join('');
 
-export function shell(view, current, user, sync) {
+export function shell(view, current, user, sync, showPlanNotice = false) {
   const currentName = pages.find(([key]) => key === current)?.[1] || 'Conta';
   const identity = user ? esc(user.name) : 'Modo visitante';
   return `<div class="shell">
@@ -45,7 +46,7 @@ export function shell(view, current, user, sync) {
             ${user ? link('Minha conta','conta','btn ghost','user') : link('Entrar', 'auth/login', 'btn ghost', 'user') + link('Criar conta', 'auth/signup', 'btn primary')}
           </div>
         </header>
-        <main id="content" tabindex="-1">${view}
+        <main id="content" tabindex="-1">${showPlanNotice ? `<section class="surface stack" aria-label="Aviso sobre os planos"><h2>Planos do MnemolumeApp</h2><p class="muted">${esc(PLAN_NOTICE)}</p><div class="actions">${link('Ler os Termos atualizados','legal/termos','btn ghost')}${button('Entendi','dismiss-plan-notice','btn primary','check')}</div></section>` : ''}${view}
           <footer class="footer">${link('Termos de Uso','legal/termos','btn link')}${link('Privacidade','legal/privacidade','btn link')}${link('Suporte','suporte','btn link')}${button('Instalar aplicativo','install','btn link')}</footer>
         </main>
       </div>
@@ -257,7 +258,7 @@ export function authScreen(view, info) {
     view === 'forgot' ? email + submit('Enviar link','mail') : '',
     view === 'verify' ? (analyticsAvailable() ? `<label class="check"><input type="checkbox" name="analyticsConsent"><span>Quero ativar o analytics opcional de funil, sem conteúdo de estudo. Posso desativar depois em Conta → Privacidade.</span></label>` : '') + submit('Confirmar meu e-mail','check') : '',
     view === 'reset' ? password('password','Nova senha') + submit('Salvar nova senha','check') : '',
-    view === 'accept' ? legalAcceptance() + submit('Aceitar e continuar','check') : ''
+    view === 'accept' ? `<p class="muted">${esc(PLAN_NOTICE)}</p>` + legalAcceptance() + submit('Aceitar e continuar','check') : ''
   ].join('');
   const availability = info.note || (view === 'signup' && info.registration === false ? 'A confirmação de e-mail ainda não está disponível neste ambiente. Você pode explorar os treinos como visitante.' : '');
   return `<div class="auth-shell"><main id="content" class="auth-card" tabindex="-1">${brand()}${neon(glyph)}
@@ -271,10 +272,15 @@ export function authScreen(view, info) {
 }
 
 export function account(data, user, sync, guestHasData) {
+  const limits = user.limits || planLimits(user.plan);
+  const usage = usageOf(data.library.texts || {});
+  const planName = limits.id === 'premium' ? 'Premium' : 'Grátis';
+  const period = limits.id === 'premium' && user.periodEnd ? ' · válido até ' + new Intl.DateTimeFormat('pt-BR',{dateStyle:'short'}).format(new Date(user.periodEnd)) : '';
   return `${heading('Minha conta','Gerencie seus dados, preferências e progresso.')}
     <div class="split">
       <section class="surface stack"><h2>${esc(user.name)}</h2><p class="muted">${esc(user.email)}</p><div>${tag(user.verified ? 'E-mail confirmado' : 'Conta anterior à validação', user.verified ? 'check' : 'mail')}</div>
       <div class="actions">${button('Sair da conta','logout','btn ghost')}${button('Instalar aplicativo','install','btn ghost','plus')}</div>
+      <h3>Plano ${planName}${period}</h3><p class="muted small">John Place: ${usage.textCount}/${limits.maxTexts} textos · ${usage.totalWords.toLocaleString('pt-BR')}/${limits.maxTotalWords.toLocaleString('pt-BR')} palavras no total · até ${limits.maxWordsPerText.toLocaleString('pt-BR')} palavras por texto. Textos existentes continuam disponíveis para ler, treinar, reduzir e exportar.</p>
       ${message(sync, false, 'account-sync')}${button('Sincronizar agora','retry','btn ghost','refresh')}
       ${guestHasData ? button('Importar treino de visitante','import-guest','btn ghost','plus') : ''}
       <h3>Dados dos treinos</h3><p class="muted small">Exporte um arquivo de backup e recupere-o depois, incluindo textos do John Place. Backups antigos do Sistema Maior também são aceitos.</p>
