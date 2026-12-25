@@ -17,6 +17,7 @@ const memory = {
   filter: 'Todas', chosen: '', loadVersion: 0, run: null, options: {}, authEmail: '', authNote: '', authError: false
 };
 let syncing = false;
+let inFlightId = null; // PV-13/M134: operacao em voo e imutavel na fila
 let orbitWatch;
 const installation = mountInstall();
 let lastPath = '';
@@ -95,7 +96,7 @@ function save(change) {
   }
   // PV-13: excluir/reduzir o texto recusado por cota substitui a operacao
   // rejeitada; excluir outro texto marca a liberacao de espaco (sync-queue.js).
-  enqueueChange(memory.pending, change, () => crypto.randomUUID());
+  enqueueChange(memory.pending, change, () => crypto.randomUUID(), {inFlightId});
   if (putPending(user, memory.pending)) setSync('Aguardando sincronização');
   else setSync('Falha ao guardar cópia local. Mantenha esta aba aberta.');
   void flush();
@@ -115,6 +116,7 @@ async function flush(options) {
       if (index < 0) break;
       retryBlocked = false;
       current = memory.pending[index];
+      inFlightId = current.id;
       setSync('Sincronizando…');
       let state;
       try {
@@ -127,15 +129,18 @@ async function flush(options) {
           if (reconcileBlocked(memory.pending)) {
             putPending(user,memory.pending);
             current = null;
+            inFlightId = null;
             continue;
           }
           putPending(user,memory.pending);
         }
+        inFlightId = null;
         throw error;
       }
-      if (memory.user?.id !== user.id) return;
-      completeFlushItem(memory.pending, index);
+      if (memory.user?.id !== user.id) { inFlightId = null; return; }
+      completeFlushItem(memory.pending, current);
       current = null;
+      inFlightId = null;
       putPending(user,memory.pending);
       putAccountCopy(user,state);
       memory.data = memory.pending.reduce(applyChange,state);

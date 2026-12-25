@@ -41,26 +41,31 @@ function fakeServer(initialTexts = {}) {
   };
 }
 
-// Espelha o flush() de public/assets/app.js usando os mesmos helpers.
-async function flush(pending, server, options) {
+// Espelha o flush() de public/assets/app.js usando os mesmos helpers,
+// incluindo a operacao em voo imutavel e a conclusao por identidade.
+async function flush(pending, server, options, hooks) {
   for (;;) {
     const index = nextFlushIndex(pending, options);
     if (index < 0) return 'blocked';
     const item = pending[index];
+    const inFlightId = item.id;
+    hooks?.onSend?.(item, inFlightId);
     try {
       await server.request(flushPayload(item));
     } catch (error) {
       if (isQuotaError(error)) {
         markQuotaBlocked(item);
-        if (reconcileBlocked(pending)) { options = undefined; continue; }
+        if (reconcileBlocked(pending, makeId)) { options = undefined; continue; }
         return 'quota';
       }
       throw error;
     }
-    completeFlushItem(pending, index);
+    completeFlushItem(pending, item);
     options = undefined;
   }
 }
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
 
 const fullServer = () => fakeServer({
   a: {updated: 1, doc: doc('um', 1)},
@@ -250,4 +255,94 @@ test('corrida: reduzir com a operacao em voo substitui e sincroniza', async () =
   assert.equal(await flush(pending, server), 'blocked');
   assert.equal(pending.length, 0);
   assert.equal(server.state.texts.b.doc.source, 'curto');
+});
+
+test('M134-A: excluir outro texto durante o POST, antes do 409, libera espaco e drena a fila', async () => {
+  const server = fullServer();
+  const pending = [];
+  enqueueChange(pending, text('c', 'tres', 2), makeId);
+  let releaseRequest;
+  const gate = new Promise(resolve => { releaseRequest = resolve; });
+  const original = server.request.bind(server);
+  let first = true;
+  server.request = async item => {
+    if (first) { first = false; await gate; }
+    return original(item);
+  };
+  const flushing = flush(pending, server);
+  await tick();
+  // Exclusao legitima com a criacao em voo: bloqueio ainda desconhecido,
+  // entao entra sem quotaRelease.
+  enqueueChange(pending, text('a', null, 3), makeId);
+  assert.equal(pending.length, 2);
+  assert.equal(pending[1].quotaRelease, undefined);
+  releaseRequest();
+  assert.equal(await flushing, 'blocked'); // fila drenada
+  assert.equal(pending.length, 0);
+  const sent = server.calls.map(call => call.textChange.id + ':' + (call.textChange.doc ? 'doc' : 'del'));
+  assert.deepEqual(sent, ['c:doc', 'a:del', 'c:doc']);
+  assert.equal(server.state.texts.a.doc, null);
+  assert.equal(server.state.texts.c.doc.source, 'tres');
+});
+
+test('M134-B: excluir o rascunho durante retry em voo nao perde a exclusao', async () => {
+  const server = fullServer();
+  const pending = [];
+  enqueueChange(pending, text('c', 'tres', 2), makeId);
+  assert.equal(await flush(pending, server), 'quota');
+  const blockedId = pending[0].id;
+  // Segundo dispositivo libera espaco; retry explicito entra em voo.
+  server.state.texts.b = {updated: 3, doc: null};
+  let releaseRequest;
+  const gate = new Promise(resolve => { releaseRequest = resolve; });
+  const original = server.request.bind(server);
+  let first = true;
+  server.request = async item => {
+    if (first) { first = false; await gate; }
+    return original(item);
+  };
+  let inFlightId = null;
+  const flushing = flush(pending, server, {retryBlocked: true}, {onSend: (item, id) => { inFlightId = id; }});
+  await tick();
+  assert.equal(inFlightId, blockedId);
+  // Usuario exclui o rascunho com o retry em voo: a operacao enviada e
+  // imutavel, a exclusao entra atras com novo operation_id.
+  enqueueChange(pending, text('c', null, 4), makeId, {inFlightId});
+  assert.equal(pending.length, 2);
+  assert.equal(pending[0].id, blockedId);
+  assert.equal(pending[0].textChange.doc.source, 'tres');
+  assert.notEqual(pending[1].id, blockedId);
+  releaseRequest();
+  assert.equal(await flushing, 'blocked'); // fila drenada
+  assert.equal(pending.length, 0);
+  const sent = server.calls.map(call => call.textChange.id + ':' + (call.textChange.doc ? 'doc' : 'del'));
+  assert.deepEqual(sent, ['c:doc', 'c:doc', 'c:del']);
+  assert.equal(server.state.texts.c.doc, null); // exclusao enviada e aplicada
+});
+
+test('M134-B variante: retry em voo volta 409 e a exclusao enfileirada reconcilia sem duplicar id', async () => {
+  const server = fullServer();
+  const pending = [];
+  enqueueChange(pending, text('c', 'tres', 2), makeId);
+  assert.equal(await flush(pending, server), 'quota');
+  let releaseRequest;
+  const gate = new Promise(resolve => { releaseRequest = resolve; });
+  const original = server.request.bind(server);
+  let first = true;
+  server.request = async item => {
+    if (first) { first = false; await gate; }
+    return original(item);
+  };
+  let inFlightId = null;
+  const flushing = flush(pending, server, {retryBlocked: true}, {onSend: (item, id) => { inFlightId = id; }});
+  await tick();
+  enqueueChange(pending, {...text('c', null, 4), event: {id: 'ev-del'}}, makeId, {inFlightId});
+  assert.equal(pending.length, 2);
+  releaseRequest();
+  assert.equal(await flushing, 'blocked');
+  assert.equal(pending.length, 0);
+  assert.equal(server.state.texts.c.doc, null);
+  assert.equal(server.state.events.length, 1);
+  const ids = server.calls.map(call => call.id);
+  assert.equal(new Set(ids).size, ids.length - 1); // so o retry repete o id bloqueado; residual tem id novo
 });
