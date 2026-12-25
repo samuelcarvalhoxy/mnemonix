@@ -167,26 +167,38 @@ async function flush(options) {
 }
 async function activate(user, rerender = true) {
   const attempt = ++memory.loadVersion;
+  // PV-13/headless: sessao lenta nao pode apagar um treino John Place ja
+  // aberto (fase "Estou pronto" nao tem formulario). Preserva textos criados
+  // durante o carregamento e nao re-renderiza por cima do treino em curso.
+  const placeInProgress = () => parts()[0] === 'treino' && parts()[1] === 'john-place' && Boolean(find('#place-stage'));
+  const guestTexts = placeInProgress() ? {...(memory.data.library?.texts || {})} : {};
+  const keepGuestTexts = () => {
+    const texts = {...(memory.data.library?.texts || {})};
+    for (const [id, value] of Object.entries(guestTexts)) if (value?.doc && !texts[id]?.doc) texts[id] = value;
+    memory.data = {...memory.data, library: {...memory.data.library, texts}};
+  };
   memory.user = user;
   if (!user) {
     memory.data = loadGuest();
     memory.pending = [];
     setSync('Progresso neste aparelho');
-    if (rerender) render(false);
+    if (rerender && !placeInProgress()) render(false);
     return;
   }
   memory.pending = getPending(user);
   memory.data = memory.pending.reduce(applyChange,getAccountCopy(user) || emptyProgress());
+  keepGuestTexts();
   setSync('Carregando progresso…');
-  if (rerender) render(false);
+  if (rerender && !placeInProgress()) render(false);
   if (!user.terms) return;
   try {
     const {state} = await request('data');
     if (attempt !== memory.loadVersion) return;
     putAccountCopy(user,state);
     memory.data = memory.pending.reduce(applyChange,state);
+    keepGuestTexts();
     setSync(memory.pending.length ? 'Aguardando sincronização' : 'Sincronizado');
-    if (!memory.run && !find('form:focus-within') && !find('[data-place-form="recall"]') && !find('dialog[open]')) render(false);
+    if (!memory.run && !placeInProgress() && !find('form:focus-within') && !find('[data-place-form="recall"]') && !find('dialog[open]')) render(false);
   } catch (error) {
     if (attempt === memory.loadVersion) setSync(error.status === 401 ? 'Sessão expirada. Entre novamente.' : 'Progresso local disponível');
   }

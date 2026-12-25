@@ -142,7 +142,7 @@ export function mountVoice(form,win=window){
     }
     start.addEventListener('click',()=>{
       if(session.busy())return;
-      if(typeof win.speechSynthesis!=='undefined')win.speechSynthesis.cancel();
+      if(typeof win.speechSynthesis!=='undefined'){try{win.speechSynthesis.cancel();}catch{}}
       finalizing=false;started=true;session.start(answer.value,local.checked,short.checked);
     });
     stop.addEventListener('click',()=>session.stop());

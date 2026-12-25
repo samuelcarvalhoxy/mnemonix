@@ -115,7 +115,7 @@ export function mountPlace(root,context){
   root.addEventListener('click',event=>{
     const control=event.target.closest('[data-place-action]');if(!control)return;
     const action=control.dataset.placeAction,doc=item();
-    if(action!=='speak'&&typeof speechSynthesis!=='undefined')speechSynthesis.cancel();
+    if(action!=='speak'&&typeof speechSynthesis!=='undefined'){try{speechSynthesis.cancel();}catch{}}
     try{
       if(['accept-error','retry-error','review-error'].includes(action)){
         if(!pending||!doc||pending.id!==activeId||pending.updated!==doc.updated){pending=null;show('A etapa foi alterada. Faça uma nova tentativa.',true,true);return;}
