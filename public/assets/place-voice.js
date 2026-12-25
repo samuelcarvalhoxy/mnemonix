@@ -134,12 +134,12 @@ export function mountVoice(form,win=window){
   if(!Recognition||!win.isSecureContext){
     start.disabled=true;status.textContent='Reconhecimento de voz indisponível neste navegador. Digite a resposta ou tente um navegador compatível.';
   }else{
-    // Only offer local mode when a pt-BR model is already available. Never install silently.
-    if(typeof Recognition.available==='function'){
-      Promise.resolve().then(()=>Recognition.available({langs:['pt-BR'],processLocally:true})).then(result=>{
-        if(!disposed&&result==='available'){localWrap.hidden=false;if(!started)local.checked=true;}
-      }).catch(()=>{});
-    }
+    // PV-13/M142: never probe the native availability API automatically on mount.
+    // In headless Chromium the native call crashes the renderer (try/catch
+    // cannot contain it), breaking even the typed John Place flow. Local
+    // recognition stays unoffered until a user-initiated, reliable discovery
+    // path exists; online voice and typing are unaffected.
+    localWrap.hidden=true;local.checked=false;
     start.addEventListener('click',()=>{
       if(session.busy())return;
       if(typeof win.speechSynthesis!=='undefined'){try{win.speechSynthesis.cancel();}catch{}}

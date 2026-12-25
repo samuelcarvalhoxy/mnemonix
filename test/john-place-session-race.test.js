@@ -20,3 +20,9 @@ test('sessao lenta nao apaga John Place aberto em "Estou pronto"', () => {
 test('cancelar sintese de voz nunca bloqueia o clique de avancar', () => {
   assert.match(place, /try\{speechSynthesis\.cancel\(\);\}catch\{\}/);
 });
+
+test('montagem do recall nao sonda Recognition.available (crash headless M142)', () => {
+  const voice = readFileSync(new URL('../public/assets/place-voice.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(voice, /Recognition\.available\s*\(/);
+  assert.match(voice, /localWrap\.hidden=true;local\.checked=false;/);
+});
